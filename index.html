@@ -862,6 +862,7 @@ td.num,th.num{text-align:right}
 .pzm{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 8px;background:#0d1f23;border:1px solid var(--linea);border-radius:4px;color:var(--tinta);font:inherit;font-size:12px;text-align:left;cursor:pointer;min-height:40px}
 .pzm span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pzm .rt-chapa{flex:0 0 auto;text-transform:uppercase}
+.pzm .pzm-ico{width:34px;height:34px;margin:-3px 2px -3px -2px;border-radius:7px}.pzm .pzm-ico img{width:31px;height:31px}
 .pz .pz-niv{margin-top:auto;padding-top:6px}
 @media (hover:hover){.pzm:hover{border-color:var(--laton)}}
 .pz.mejorable::after{content:'';position:absolute;top:-4px;right:-4px;width:9px;height:9px;border-radius:50%;background:var(--cian);box-shadow:0 0 6px var(--cian)}
@@ -2186,7 +2187,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v307</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v308</span></p>
     </div>
   </div>
 
@@ -30301,7 +30302,7 @@ function htmlMuelle() {
         const fichas = Object.keys(piezasMontadas()).map(k => { const P = BAL.piezas[k]; return [`p-${k}`, P.et, BAL.materiales[Object.keys(P.receta)[0]].color, P.n]; })
           .concat(Object.keys(expMontadas()).map(k => { const E = ESTACIONES[BAL.expedicion[k].de]; return [`e-${k}`, E ? E.n.slice(0, 1) : '·', '#c9a25a', BAL.expedicion[k].n]; }));
         return fichas.length ? `<div class="pz-montadas"><span class="et">${TR("Piezas montadas · {0}", fichas.length)}</span><div class="pzm-lista">${fichas.map(([id, et, col, nom]) =>
-          `<button class="pzm" type="button" data-accion="irPieza:${id}"><span class="rt-chapa" style="--c:${col}">${escapar(et)}</span><span>${escapar(nom)}</span></button>`).join('')}</div></div>` : '';
+          `<button class="pzm" type="button" data-accion="irPieza:${id}">${iconoPiezaEq(id.slice(2)) ? `<span class="pz-ico pzm-ico" style="--c:${col}"><img src="${iconoPiezaEq(id.slice(2))}" alt="" aria-hidden="true"></span>` : `<span class="rt-chapa" style="--c:${col}">${escapar(et)}</span>`}<span>${escapar(nom)}</span></button>`).join('')}</div></div>` : '';
       })()}
     </section>
     <section class="placa">
