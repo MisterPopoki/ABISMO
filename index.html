@@ -2192,7 +2192,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v313</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v315</span></p>
     </div>
   </div>
 
@@ -19063,7 +19063,14 @@ function iconoPiezaCanvas(id, tam, silueta = false) {
   if (silueta) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgba(10,22,26,.9)'; c.fillRect(0, 0, tam, tam); }
   cachePiezas.set(clave, cv); return cv;
 }
-function iconoPieza(id, tam, silueta = false) { const cv = iconoPiezaCanvas(id, tam, silueta); return cv._url || (cv._url = cv.toDataURL()); }
+const cacheIconoPiezaURL = new Map();   // v315
+function iconoPieza(id, tam, silueta = false) {
+  const clave = id + tam + (silueta ? 's' : ''); let url = cacheIconoPiezaURL.get(clave); if (url) return url;
+  const cv = lienzoCPU(tam, tam), c = cv.getContext('2d'); c.scale(tam / 64, tam / 64); c.lineJoin = 'round'; c.lineCap = 'round';
+  (DIBUJO_PIEZA[id] || (() => {}))(c);
+  if (silueta) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgba(10,22,26,.9)'; c.fillRect(0, 0, tam, tam); }
+  url = cv.toDataURL(); cacheIconoPiezaURL.set(clave, url); return url;
+}
 // Colección en el Registro
 function htmlColeccion() {
   const C = coleccionG(), V = G.pdiVistos || {};
@@ -20657,11 +20664,11 @@ function htmlParte() {
 const cacheRetratos = new Map();
 function retratoRara(id, visto, w = 640, h = 340) {
   const clave = `${id}|${visto}|${w}`; if (cacheRetratos.has(clave)) return cacheRetratos.get(clave);
-  const E = especieRara(id), cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+  const E = especieRara(id), cv = lienzoCPU(w, h); const c = cv.getContext('2d');   // v315
   const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0e2a3a'); g.addColorStop(1, '#061520'); c.fillStyle = g; c.fillRect(0, 0, w, h);
   { const r = c.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.45, w * 0.55); r.addColorStop(0, 'rgba(90,150,180,.22)'); r.addColorStop(1, 'rgba(90,150,180,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); }   // un poco de luz detrás, como en la Vitrina
   // La criatura en un lienzo aparte: así, si aún no la has visto, se convierte en silueta sin oscurecer el fondo
-  const cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h; const c2 = cv2.getContext('2d');
+  const cv2 = lienzoCPU(w, h); const c2 = cv2.getContext('2d');   // v315
   const P = RETRATO_RARA[id] || { esc: 0.8, dx: 0, dy: 0 }, T = E.tam, k = Math.min(w * P.esc / (T * (P.largo || 1.2)), h * 0.8 / (T * (P.alto || 0.6)));
   c2.save(); c2.translate(w / 2 + P.dx * w, h / 2 + P.dy * h); c2.scale(k, k);
   DIBUJO_RARA[id](c2, { e: E, fase: P.fase || 1.2, estado: 'patrulla', vx: 1, vy: 0, dir: 1, t: 3, retrato: true }, T, 3);
@@ -21908,10 +21915,10 @@ function dibujarBallenaSuc(ev, sx, sy, E, t) {
 // Retrato de cada etapa para el Registro (silueta si aún no la has documentado)
 function retratoBallena(etapa, visto, w = 640, h = 230) {
   const clave = `ballena${etapa}|${visto}|${w}`; if (cacheRetratos.has(clave)) return cacheRetratos.get(clave);
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+  const cv = lienzoCPU(w, h); const c = cv.getContext('2d');   // v315
   const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0e2a3a'); g.addColorStop(1, '#061520'); c.fillStyle = g; c.fillRect(0, 0, w, h);
   { const r = c.createRadialGradient(w * 0.5, h * 0.5, 0, w * 0.5, h * 0.5, w * 0.55); r.addColorStop(0, 'rgba(90,150,180,.2)'); r.addColorStop(1, 'rgba(90,150,180,0)'); c.fillStyle = r; c.fillRect(0, 0, w, h); }
-  const cv2 = document.createElement('canvas'); cv2.width = w; cv2.height = h; const c2 = cv2.getContext('2d');
+  const cv2 = lienzoCPU(w, h); const c2 = cv2.getContext('2d');   // v315
   const k = w * 0.86 / (BALLENA_L + 2.6);
   c2.fillStyle = 'rgba(40,38,34,.9)'; c2.fillRect(0, h * 0.84, w, h * 0.16);   // el suelo
   c2.save(); c2.translate(w * 0.07 + 2.2 * k, h * 0.84); c2.scale(k, k); c2.lineJoin = 'round'; c2.lineCap = 'round';
@@ -32578,14 +32585,14 @@ const LOGROS = [
   { id: 'kraken', n: TR("La quinta baliza"), d: TR("Supera al Kraken Abisal."), fam: 'hito', med: 'oro', sim: 'kraken', cond: () => jefeSuperado('kraken') && G.jefes.kraken.como !== 'previo' },
   { id: 'cocito', n: TR("Cocito"), d: TR("Calma al Guardián del Abismo y llega a la cavidad de debajo del fondo (11.412 m)."), fam: 'hito', med: 'oro', sim: 'abismo', cond: () => !!G.cocito && jefeSuperado('abismo') },
   { id: 'casco2', n: TR("Aleación de profundidad"), d: TR("Fabrica el Casco T2."), fam: 'hito', med: 'bronce', sim: 'casco', cond: () => G.niveles.casco >= 2 },
-  { id: 'casco4', n: TR("Núcleo abisal"), d: TR("Fabrica el Casco T4, el último."), fam: 'hito', med: 'oro', sim: 'casco', cond: () => G.niveles.casco >= 4 },
+  { id: 'casco4', n: TR("Núcleo abisal"), d: TR("Fabrica el Casco T4, el último."), fam: 'hito', med: 'oro', sim: 'nucleo', cond: () => G.niveles.casco >= 4 },
   // v190 (idea del autor): los cinco chasis fabricados, el Explorador y los cuatro del Consorcio (sus planos salen de las
   // cajas negras de los rescates). Solo cuenta haberlos fabricado, no tenerlos montados
   // v197: encargos de élite y desafíos de partida nueva
-  { id: 'elite', n: TR("Élite"), d: TR("Cumple un encargo de élite del Anfitrite."), fam: 'hito', med: 'plata', sim: 'encargo', cond: () => (G.stats.elite | 0) > 0 },
-  { id: 'sinRed', n: TR("Sin red"), d: TR("Llega a Cocito con el desafío «Sin retorno»."), fam: 'habilidad', med: 'oro', sim: 'casco', cond: () => !!G.cocito && desafio('sinRetorno') && !G.finSinRetorno },
-  { id: 'antigua', n: TR("A la antigua"), d: TR("Llega a Cocito con el desafío «Solo el Explorador»."), fam: 'habilidad', med: 'oro', sim: 'chasis', cond: () => !!G.cocito && desafio('soloExplorador') },
-  { id: 'sinDescarga', n: TR("Sin descarga"), d: TR("Llega a Cocito con el desafío «Sin Pulso»."), fam: 'habilidad', med: 'oro', sim: 'pulso', cond: () => !!G.cocito && desafio('sinPulso') },
+  { id: 'elite', n: TR("Élite"), d: TR("Cumple un encargo de élite del Anfitrite."), fam: 'hito', med: 'plata', sim: 'estrella', cond: () => (G.stats.elite | 0) > 0 },
+  { id: 'sinRed', n: TR("Sin red"), d: TR("Llega a Cocito con el desafío «Sin retorno»."), fam: 'habilidad', med: 'oro', sim: 'red', cond: () => !!G.cocito && desafio('sinRetorno') && !G.finSinRetorno },
+  { id: 'antigua', n: TR("A la antigua"), d: TR("Llega a Cocito con el desafío «Solo el Explorador»."), fam: 'habilidad', med: 'oro', sim: 'batisfera', cond: () => !!G.cocito && desafio('soloExplorador') },
+  { id: 'sinDescarga', n: TR("Sin descarga"), d: TR("Llega a Cocito con el desafío «Sin Pulso»."), fam: 'habilidad', med: 'oro', sim: 'sinPulso', cond: () => !!G.cocito && desafio('sinPulso') },
   // v198: sucesos de la fosa
   { id: 'testigo', n: TR("Testigo de la fosa"), d: TR("Vive diez sucesos del parte del Anfitrite (escanear una especie rara, abrir un contenedor o sacar una veta de una ladera)."), fam: 'historia', med: 'plata', sim: 'parte', prog: () => [Math.min(10, G.stats.sucesos | 0), 10], cond: () => (G.stats.sucesos | 0) >= 10 },
   { id: 'naturalista', n: TR("Naturalista"), d: TR("Escanea todas las especies raras que trae el parte."), fam: 'historia', med: 'oro', sim: 'avista', prog: () => [especiesVisibles().filter(E => sucG().avistados[E.id]).length, especiesVisibles().length], cond: () => especiesVisibles().every(E => sucG().avistados[E.id]) },   // v205: 10 antes de Cocito, 13 después
@@ -32594,38 +32601,38 @@ const LOGROS = [
   { id: 'avalancha', n: TR("Dentro de la avalancha"), d: TR("Registra una corriente de turbidez desde dentro y vuelve a la base."), fam: 'historia', med: 'oro', sim: 'turbidez', cond: () => (sucG().turbidez || 0) > 0 },   // v201
   { id: 'carneHueso', n: TR("De la carne al hueso"), d: TR("Documenta las tres etapas de una misma caída de ballena."), fam: 'historia', med: 'oro', sim: 'ballena', cond: () => !!sucG().ballenaCompleta },   // v200
   { id: 'zifio2900', n: TR("Más hondo que nadie"), d: TR("Escanea un zifio de Cuvier por debajo de 2.900 m."), fam: 'oculto', med: 'oro', sim: 'zifio' },
-  { id: 'flota', n: TR("Flota completa"), d: TR("Fabrica los cinco chasis."), fam: 'hito', med: 'oro', sim: 'chasis', cond: () => Object.keys(BAL.chasis).every(k => G.chasisFab && G.chasisFab[k]) },
+  { id: 'flota', n: TR("Flota completa"), d: TR("Fabrica los cinco chasis."), fam: 'hito', med: 'oro', sim: 'flota', cond: () => Object.keys(BAL.chasis).every(k => G.chasisFab && G.chasisFab[k]) },
   { id: 'perfecta', n: TR("Pulso firme"), d: TR("Termina una extracción con precisión perfecta."), fam: 'habilidad', med: 'bronce', sim: 'precision' },
-  { id: 'perfectas10', n: TR("Mano de minero"), d: TR("Haz 10 extracciones perfectas."), fam: 'habilidad', med: 'plata', sim: 'precision', prog: () => [Math.min(10, G.stats.perfectas | 0), 10], cond: () => (G.stats.perfectas | 0) >= 10 },
-  { id: 'intocable', n: TR("Ni rozarte"), d: TR("Vence al Guardián sin que llegue a tocarte."), fam: 'habilidad', med: 'oro', sim: 'jefe' },
-  { id: 'torero', n: TR("Contra la roca"), d: TR("Haz que el Guardián se estrelle tres veces en un mismo combate."), fam: 'habilidad', med: 'plata', sim: 'jefe' },
-  { id: 'sin-agarre', n: TR("Fuera de su alcance"), d: TR("Vence al calamar sin que llegue a agarrarte."), fam: 'habilidad', med: 'oro', sim: 'calamar' },
+  { id: 'perfectas10', n: TR("Mano de minero"), d: TR("Haz 10 extracciones perfectas."), fam: 'habilidad', med: 'plata', sim: 'pico', prog: () => [Math.min(10, G.stats.perfectas | 0), 10], cond: () => (G.stats.perfectas | 0) >= 10 },
+  { id: 'intocable', n: TR("Ni rozarte"), d: TR("Vence al Guardián sin que llegue a tocarte."), fam: 'habilidad', med: 'oro', sim: 'escudo' },
+  { id: 'torero', n: TR("Contra la roca"), d: TR("Haz que el Guardián se estrelle tres veces en un mismo combate."), fam: 'habilidad', med: 'plata', sim: 'roca' },
+  { id: 'sin-agarre', n: TR("Fuera de su alcance"), d: TR("Vence al calamar sin que llegue a agarrarte."), fam: 'habilidad', med: 'oro', sim: 'ventosas' },
   { id: 'pulso-libre', n: TR("Descarga"), d: TR("Suéltate de un agarre con el pulso tres veces."), fam: 'habilidad', med: 'plata', sim: 'pulso', prog: () => [Math.min(3, G.stats.pulsoLibre | 0), 3], cond: () => (G.stats.pulsoLibre | 0) >= 3 },
-  { id: 'sin-mordisco', n: TR("El silencio aleja"), d: TR("Vence al tiburón dormilón sin que llegue a morderte."), fam: 'habilidad', med: 'oro', sim: 'dormilon' },
-  { id: 'sin-abrazo', n: TR("Fuera de su abrazo"), d: TR("Vence al kraken sin que ningún brazo llegue a agarrarte."), fam: 'habilidad', med: 'oro', sim: 'kraken' },
+  { id: 'sin-mordisco', n: TR("El silencio aleja"), d: TR("Vence al tiburón dormilón sin que llegue a morderte."), fam: 'habilidad', med: 'oro', sim: 'mandibula' },
+  { id: 'sin-abrazo', n: TR("Fuera de su abrazo"), d: TR("Vence al kraken sin que ningún brazo llegue a agarrarte."), fam: 'habilidad', med: 'oro', sim: 'abrazo' },
   { id: 'corazon-calmo', n: TR("Corazón en calma"), d: TR("Calma al Guardián del Abismo sin que llegue a cargar ni una sola vez."), fam: 'habilidad', med: 'oro', sim: 'latido' },
-  { id: 'sin-fallos', n: TR("A oscuras y en silencio"), d: TR("Vence al kraken sin sufrir ningún fallo eléctrico en todo el combate."), fam: 'habilidad', med: 'oro', sim: 'latido' },
+  { id: 'sin-fallos', n: TR("A oscuras y en silencio"), d: TR("Vence al kraken sin sufrir ningún fallo eléctrico en todo el combate."), fam: 'habilidad', med: 'oro', sim: 'bateria' },
   { id: 'cebo', n: TR("Le gusta lo que hace ruido"), d: TR("Haz que el dormilón muerda tres bengalas en un mismo combate."), fam: 'habilidad', med: 'plata', sim: 'bengala' },
   { id: 'aliento', n: TR("Último aliento"), d: TR("Vuelve a la esclusa con menos del 5 % de O2."), fam: 'habilidad', med: 'plata', sim: 'aliento' },
   { id: 'ciegas', n: TR("A ciegas"), d: TR("Baja de 1.000 m sin encender los focos en toda la inmersión."), fam: 'habilidad', med: 'plata', sim: 'ciego', cond: () => inm && !inm.prueba && inm.profMax >= 1000 && !inm.lucesUsadas },
   { id: 'diario', n: TR("El diario de Lucía"), d: TR("Recupera las tres páginas de su diario."), fam: 'historia', med: 'oro', sim: 'diario', prog: () => [(G.diario || []).length, DIARIO.length], cond: () => (G.diario || []).length >= DIARIO.length },
   { id: 'materiales', n: TR("Muestrario completo"), d: TR("Ten en el almacén, alguna vez, cada uno de los materiales."), fam: 'historia', med: 'oro', sim: 'material', prog: () => [Object.keys(BAL.materiales).filter(k => G.matVistos[k]).length, Object.keys(BAL.materiales).length], cond: () => Object.keys(BAL.materiales).every(k => G.matVistos[k]) },
-  { id: 'hallazgo', n: TR("Lo que queda debajo"), d: TR("Sube a la base una pieza de colección."), fam: 'historia', med: 'plata', sim: 'pecio', cond: () => Object.keys(G.coleccion || {}).length >= 1 },
-  { id: 'coleccion', n: TR("Inventario del fondo"), d: TR("Completa la Colección."), fam: 'historia', med: 'oro', sim: 'pecio', prog: () => [coleccionPartida().filter(P => (G.coleccion || {})[P.id]).length, coleccionPartida().length], cond: () => coleccionPartida().every(P => (G.coleccion || {})[P.id]) },
-  { id: 'fosiles', n: TR("Lo que la roca guardaba"), d: TR("Sube a la base los fósiles de las grutas selladas."), fam: 'historia', med: 'plata', sim: 'pecio',
+  { id: 'hallazgo', n: TR("Lo que queda debajo"), d: TR("Sube a la base una pieza de colección."), fam: 'historia', med: 'plata', sim: 'lupa', cond: () => Object.keys(G.coleccion || {}).length >= 1 },
+  { id: 'coleccion', n: TR("Inventario del fondo"), d: TR("Completa la Colección."), fam: 'historia', med: 'oro', sim: 'cofre', prog: () => [coleccionPartida().filter(P => (G.coleccion || {})[P.id]).length, coleccionPartida().length], cond: () => coleccionPartida().every(P => (G.coleccion || {})[P.id]) },
+  { id: 'fosiles', n: TR("Lo que la roca guardaba"), d: TR("Sube a la base los fósiles de las grutas selladas."), fam: 'historia', med: 'plata', sim: 'amonites',
     prog: () => { const L = Object.keys(fosilesPartida()).map(zi => FOSILES[zi]); return [L.filter(id => (G.coleccion || {})[id]).length, L.length]; },
     cond: () => { const L = Object.keys(fosilesPartida()).map(zi => FOSILES[zi]); return L.length > 0 && L.every(id => (G.coleccion || {})[id]); } },   // v291
-  { id: 'naufragios', n: TR("Lo que se llevó el mar"), d: TR("Sube a la base las tres piezas de los pañoles de los naufragios."), fam: 'historia', med: 'plata', sim: 'pecio', prog: () => [PIEZAS_NAUFRAGIO.filter(id => (G.coleccion || {})[id]).length, 3], cond: () => PIEZAS_NAUFRAGIO.every(id => (G.coleccion || {})[id]) },   // v287
+  { id: 'naufragios', n: TR("Lo que se llevó el mar"), d: TR("Sube a la base las tres piezas de los pañoles de los naufragios."), fam: 'historia', med: 'plata', sim: 'timon', prog: () => [PIEZAS_NAUFRAGIO.filter(id => (G.coleccion || {})[id]).length, 3], cond: () => PIEZAS_NAUFRAGIO.every(id => (G.coleccion || {})[id]) },   // v287
   { id: 'camara', n: TR("Hasta el fondo de la cueva"), d: TR("Llega a la cámara final de una cueva."), fam: 'historia', med: 'plata', sim: 'cueva' },
-  { id: 'pecio', n: TR("Lo que dejaste atrás"), d: TR("Saquea uno de tus pecios."), fam: 'historia', med: 'bronce', sim: 'pecio' },
+  { id: 'pecio', n: TR("Lo que dejaste atrás"), d: TR("Saquea uno de tus pecios."), fam: 'historia', med: 'bronce', sim: 'pecioSub' },
   { id: 'recolectores', n: TR("Explotación a distancia"), d: TR("Ten tres recolectores produciendo a la vez."), fam: 'historia', med: 'plata', sim: 'recol', cond: () => G.recolectores.instalados.filter(r => !estadoRecol(r).lleno).length >= 3 },
   { id: 'encargos', n: TR("De confianza"), d: TR("Cobra 10 encargos."), fam: 'historia', med: 'plata', sim: 'encargo', prog: () => [Math.min(10, G.stats.encargos | 0), 10], cond: () => (G.stats.encargos | 0) >= 10 },
   { id: 'firma', n: TR("Escuchar con la piel"), d: TR("Oye la firma de Lucía bajo 4.000 m con los focos apagados y el motor parado, como hizo ella."), fam: 'oculto', med: 'oro', sim: 'firma' },
-  { id: 'como-lucia', n: TR("Como Lucía"), d: TR("Deja pasar el roce de los 9.100 m en silencio."), fam: 'oculto', med: 'plata', sim: 'firma' },
-  { id: 'en-silencio', n: TR("En silencio"), d: TR("Trae el registro de voz de Perséfone."), fam: 'oculto', med: 'oro', sim: 'firma' },
-  { id: 'sigo-aqui', n: TR("Sigo aquí"), d: TR("Manda la firma desde Cocito y espera a que el Abismo te la devuelva."), fam: 'oculto', med: 'oro', sim: 'firma' },
+  { id: 'como-lucia', n: TR("Como Lucía"), d: TR("Deja pasar el roce de los 9.100 m en silencio."), fam: 'oculto', med: 'plata', sim: 'roce' },
+  { id: 'en-silencio', n: TR("En silencio"), d: TR("Trae el registro de voz de Perséfone."), fam: 'oculto', med: 'oro', sim: 'microfono' },
+  { id: 'sigo-aqui', n: TR("Sigo aquí"), d: TR("Manda la firma desde Cocito y espera a que el Abismo te la devuelva."), fam: 'oculto', med: 'oro', sim: 'eco' },
   { id: 'delfines', n: TR("Compañía"), d: TR("Acompaña un rato a los delfines."), fam: 'oculto', med: 'bronce', sim: 'delfin' },
-  { id: 'taller', n: TR("Sin registro"), d: TR("Encuentra uno de los talleres clandestinos del Consorcio."), fam: 'oculto', med: 'plata', sim: 'estacion' },
+  { id: 'taller', n: TR("Sin registro"), d: TR("Encuentra uno de los talleres clandestinos del Consorcio."), fam: 'oculto', med: 'plata', sim: 'taller' },
   { id: 'tinta', n: TR("Tinta en el cristal"), d: TR("Asusta tanto a un pulpo que te suelte la tinta encima."), fam: 'oculto', med: 'bronce', sim: 'tinta' }
 ];
 const LOGRO = Object.fromEntries(LOGROS.map(l => [l.id, l]));
@@ -32660,24 +32667,78 @@ function vigilarLogros(dt) {
   }
   comprobarLogros();
 }
-// Medallas: disco de bronce, plata u oro con canto, brillo y un símbolo grabado (dibujado por código; marcador para Unity)
+// Medallas (v190; acuñadas de nuevo en la v314, ver medallaLogro): bronce, plata u oro con un símbolo (dibujado por código; marcador para Unity)
 const MEDALLA = { bronce: ['#f0b07a', '#b8733f', '#6e3f1e'], plata: ['#f4f8fa', '#aeb9bf', '#5d686e'], oro: ['#fbe7a6', '#d4a243', '#7a5718'] };
 const cacheMedallas = new Map();
+// v314 · Medallas de los logros acuñadas (pedido del autor: «mejorar visualmente los iconos de los logros, con la misma
+// calidad que el resto del juego»). Cada medalla: sombra, canto con estrías, bisel, campo hundido con un cepillado muy
+// suave y la pátina del metal en los rincones (verdín en el bronce), cordón de perlas y el símbolo EN RELIEVE: se pinta
+// una vez como máscara y se estampa tres veces (sombra abajo a la derecha, filo de luz arriba a la izquierda y el cuerpo
+// con el degradado del metal). Las de profundidad llevan su cifra. Las bloqueadas, en hierro oscuro y sin brillo.
+// Se pintan en el lienzo del procesador (lienzoCPU, v312) y se guardan: cada medalla se dibuja una sola vez.
+// En Unity: sprites de medalla (base por metal + símbolo con un material de relieve), hechos una vez.
+const METAL_MEDALLA = {
+  bronce: { l: '#f9d3a6', m: '#c9814a', o: '#5a3013', campo: ['#d08a55', '#7e4722'], sim: ['#ffdcb2', '#b56b36'], patina: 'rgba(64,150,122,', kp: 0.26, brillo: 0.28 },
+  plata: { l: '#ffffff', m: '#c4ced3', o: '#55616a', campo: ['#c6d0d5', '#6f7b82'], sim: ['#ffffff', '#aab6bc'], patina: 'rgba(30,42,52,', kp: 0.28, brillo: 0.36 },
+  oro: { l: '#fff5c8', m: '#e2b04a', o: '#6a460f', campo: ['#dba542', '#8c5f18'], sim: ['#fff7cc', '#d9a53b'], patina: 'rgba(110,62,8,', kp: 0.28, brillo: 0.36 },
+  hierro: { l: '#7f8b8f', m: '#454f53', o: '#161d20', campo: ['#3b4548', '#232b2e'], sim: ['#6d797d', '#3c4649'], patina: 'rgba(0,0,0,', kp: 0.3, brillo: 0 }
+};
+const LIENZOS_MEDALLA = new Map();   // lienzos de trabajo, reutilizados entre medallas del mismo tamaño
+function lienzoMedalla(tipo, px) { const k = tipo + px; let cv = LIENZOS_MEDALLA.get(k); if (!cv) { cv = lienzoCPU(px, px); LIENZOS_MEDALLA.set(k, cv); } return cv; }
+const CIFRA_MEDALLA = { p100: '100', meso: '200', p500: '500', batial: '1000', abisal: '4000', fosa: '6000', fondo: '11000', 'est-caronte': 'I', 'est-estigia': 'II', 'est-leteo': 'III' };
 function medallaLogro(L, bloqueado, px = 96) {
-  const clave = `${L.id}|${bloqueado}|${px}`; if (cacheMedallas.has(clave)) return cacheMedallas.get(clave);
-  const cv = document.createElement('canvas'); cv.width = cv.height = px; const c = cv.getContext('2d'); c.scale(px / 64, px / 64);
-  const [cl, cm, co] = bloqueado ? ['#4a5558', '#2e383b', '#182023'] : MEDALLA[L.med];
-  const g = c.createLinearGradient(10, 6, 54, 58); g.addColorStop(0, cl); g.addColorStop(0.5, cm); g.addColorStop(1, co);
-  c.fillStyle = g; c.beginPath(); c.arc(32, 32, 29, 0, 6.283); c.fill();
-  c.strokeStyle = bloqueado ? '#0e1517' : co; c.lineWidth = 1.5; c.stroke();
-  const g2 = c.createLinearGradient(54, 58, 10, 6); g2.addColorStop(0, cl); g2.addColorStop(0.55, cm); g2.addColorStop(1, co);   // cara interior, con la luz al revés: parece hundida
-  c.fillStyle = g2; c.beginPath(); c.arc(32, 32, 23, 0, 6.283); c.fill();
-  for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283; c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(32 + Math.cos(a) * 26 - 0.6, 32 + Math.sin(a) * 26 - 0.6, 1.2, 1.2); }   // estriado del canto
-  // símbolo grabado: trazo oscuro con un filo claro debajo
-  const oscuro = bloqueado ? 'rgba(10,16,18,.7)' : 'rgba(40,24,8,.75)', claro = bloqueado ? 'rgba(120,135,140,.25)' : 'rgba(255,250,230,.55)';
-  const sim = bloqueado && L.fam === 'oculto' ? 'oculto' : L.sim;
-  for (const [col, dy] of [[claro, 0.9], [oscuro, 0]]) { c.save(); c.translate(0, dy); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.6; c.lineCap = 'round'; c.lineJoin = 'round'; SIMBOLO[sim](c); c.restore(); }
-  if (!bloqueado) { const gb = c.createRadialGradient(22, 18, 0, 22, 18, 16); gb.addColorStop(0, 'rgba(255,255,255,.5)'); gb.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gb; c.beginPath(); c.arc(32, 32, 29, 0, 6.283); c.fill(); }
+  const fuenteOk = !document.fonts || document.fonts.check("800 12px 'Big Shoulders Display'") ? 1 : 0;   // la cifra, con la letra buena en cuanto cargue
+  const clave = `${L.id}|${bloqueado}|${px}|${fuenteOk}`; if (cacheMedallas.has(clave)) return cacheMedallas.get(clave);
+  const M = METAL_MEDALLA[bloqueado ? 'hierro' : L.med] || METAL_MEDALLA.bronce, T6 = 6.283, k = px / 64;
+  const cv = lienzoCPU(px, px), c = cv.getContext('2d'); c.scale(k, k); c.lineCap = 'round'; c.lineJoin = 'round';
+  // sombra y canto
+  c.fillStyle = 'rgba(0,0,0,.38)'; c.beginPath(); c.arc(32.5, 33.3, 29.6, 0, T6); c.fill();
+  const gc = c.createLinearGradient(8, 4, 56, 60); gc.addColorStop(0, M.l); gc.addColorStop(0.45, M.m); gc.addColorStop(1, M.o);
+  c.fillStyle = gc; c.beginPath(); c.arc(32, 32, 29.5, 0, T6); c.fill();
+  c.lineWidth = 0.55;   // estriado del canto (dos trazos: las rayas claras y las oscuras)
+  for (const par of [0, 1]) { c.beginPath();
+    for (let i = par; i < 84; i += 2) { const a = i / 84 * T6, ca = Math.cos(a), sa = Math.sin(a); c.moveTo(32 + ca * 26.8, 32 + sa * 26.8); c.lineTo(32 + ca * 29.2, 32 + sa * 29.2); }
+    c.strokeStyle = par ? 'rgba(0,0,0,.26)' : 'rgba(255,255,255,.2)'; c.stroke(); }
+  c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = 0.8; c.beginPath(); c.arc(32, 32, 29.4, 0, T6); c.stroke();
+  // bisel hacia dentro: oscuro arriba a la izquierda, claro abajo a la derecha (el campo queda hundido)
+  const gb = c.createLinearGradient(12, 10, 52, 54); gb.addColorStop(0, 'rgba(0,0,0,.55)'); gb.addColorStop(1, 'rgba(255,255,255,.4)');
+  c.strokeStyle = gb; c.lineWidth = 1.6; c.beginPath(); c.arc(32, 32, 26, 0, T6); c.stroke();
+  // campo
+  const gf = c.createRadialGradient(25, 23, 1, 32, 32, 25.5); gf.addColorStop(0, M.campo[0]); gf.addColorStop(1, M.campo[1]);
+  c.fillStyle = gf; c.beginPath(); c.arc(32, 32, 25.2, 0, T6); c.fill();
+  c.lineWidth = 0.45; for (const par of [0, 1]) { c.beginPath(); for (let i = par; i < 17; i += 2) { const r = 3 + i * 1.3; c.moveTo(32 + r, 32); c.arc(32, 32, r, 0, T6); }
+    c.strokeStyle = par ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.035)'; c.stroke(); }   // cepillado
+  const gp = c.createRadialGradient(32, 32, 15, 32, 32, 25.5); gp.addColorStop(0, M.patina + '0)'); gp.addColorStop(1, M.patina + M.kp + ')');   // pátina en el rincón
+  c.fillStyle = gp; c.beginPath(); c.arc(32, 32, 25.2, 0, T6); c.fill();
+  // cordón de perlas
+  for (const [dx, dy, r, col] of [[0.25, 0.3, 0.72, 'rgba(0,0,0,.35)'], [0, 0, 0.68, M.sim[1]], [-0.22, -0.25, 0.28, 'rgba(255,255,255,.45)']]) {   // sombra, perla y brillo
+    c.beginPath(); for (let i = 0; i < 44; i++) { const a = i / 44 * T6, x = 32 + Math.cos(a) * 23.3 + dx, y = 32 + Math.sin(a) * 23.3 + dy; c.moveTo(x + r, y); c.arc(x, y, r, 0, T6); }
+    c.fillStyle = col; c.fill(); }
+  // el símbolo en relieve: máscara → sombra, filo de luz y cuerpo
+  const sim = bloqueado && L.fam === 'oculto' ? 'oculto' : L.sim, cifra = !(bloqueado && L.fam === 'oculto') && CIFRA_MEDALLA[L.id];
+  const mk = lienzoMedalla('m', px), m = mk.getContext('2d'); m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, px, px); m.globalCompositeOperation = 'source-over'; m.globalAlpha = 1; m.save(); m.scale(k, k); m.lineCap = 'round'; m.lineJoin = 'round'; m.strokeStyle = m.fillStyle = '#fff'; m.lineWidth = 2.7;
+  m.beginPath(); m.arc(32, 32, 22.3, 0, T6); m.clip();   // el relieve no pasa del cordón de perlas (algunos símbolos se dibujan hasta el borde)
+  if (cifra) {   // profundidad: la flecha arriba, más pequeña, y la cifra grabada debajo
+    const rom = /^[IV]+$/.test(cifra), e = rom ? 0.74 : 0.6;   // estaciones (I, II, III): el dibujo algo más grande
+    m.save(); m.translate(32, rom ? 21.5 : 22.5); m.scale(e, e); m.translate(-32, rom ? -30 : -31); m.lineWidth = 2.7 / e; (SIMBOLO[sim] || SIMBOLO.prof)(m); m.restore();
+    m.font = `800 ${cifra.length > 4 ? 9.5 : rom ? 12 : 11}px 'Big Shoulders Display', 'Arial Narrow', sans-serif`; m.textAlign = 'center'; m.textBaseline = 'alphabetic';
+    m.fillText(cifra, 32, rom ? 47 : 45.5); if (!rom) m.fillRect(24, 47.6, 16, 0.9);
+  } else (SIMBOLO[sim] || SIMBOLO.oculto)(m);
+  m.restore();
+  const tc = lienzoMedalla('t', px), tg = tc.getContext('2d');
+  const tinte = (col) => { tg.globalCompositeOperation = 'source-over'; tg.clearRect(0, 0, px, px); tg.drawImage(mk, 0, 0); tg.globalCompositeOperation = 'source-in'; tg.fillStyle = col; tg.fillRect(0, 0, px, px); return tc; };
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(tinte('rgba(0,0,0,.6)'), 0.9 * k, 1.05 * k);                       // sombra del relieve
+  c.drawImage(tinte(`rgba(255,255,255,${bloqueado ? 0.18 : 0.6})`), -0.55 * k, -0.65 * k);   // filo de luz
+  const gs = c.createLinearGradient(18 * k, 14 * k, 46 * k, 50 * k); gs.addColorStop(0, M.sim[0]); gs.addColorStop(1, M.sim[1]);
+  c.drawImage(tinte(gs), 0, 0);                                                    // cuerpo con el degradado del metal
+  c.restore();
+  // brillo: un reflejo en el canto y uno suave sobre la cara
+  if (M.brillo) {
+    c.strokeStyle = `rgba(255,255,255,${M.brillo * 1.6})`; c.lineWidth = 1.3; c.beginPath(); c.arc(32, 32, 28, 3.55, 4.6); c.stroke();
+    const gr = c.createRadialGradient(21, 17, 0, 21, 17, 24); gr.addColorStop(0, `rgba(255,255,255,${M.brillo})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = gr; c.beginPath(); c.arc(32, 32, 29.5, 0, T6); c.fill();
+  }
   const url = cv.toDataURL(); cacheMedallas.set(clave, url); return url;
 }
 const SIMBOLO = {
@@ -32761,6 +32822,135 @@ const SIMBOLO = {
   },
   oculto(c) { c.font = 'bold 26px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', 32, 34); }
 };
+// v314 · Símbolos propios para las medallas que compartían dibujo (pedido del autor: «deja todo pulido»). Mismo espacio
+// de 64 que los demás (centro en 32,32; el relieve se recorta a 22 de radio). Trazo blanco: la medalla los pone en relieve.
+Object.assign(SIMBOLO, {
+  taller(c) {   // Sin registro: engranaje y llave (los talleres clandestinos)
+    const T6 = 6.283; c.lineWidth = 2.4; c.beginPath(); c.arc(26, 27, 7.5, 0, T6); c.stroke();
+    c.lineWidth = 3.4; for (let k = 0; k < 8; k++) { const a = k / 8 * T6 + 0.2; c.beginPath(); c.moveTo(26 + Math.cos(a) * 7.5, 27 + Math.sin(a) * 7.5); c.lineTo(26 + Math.cos(a) * 11, 27 + Math.sin(a) * 11); c.stroke(); }
+    c.beginPath(); c.arc(26, 27, 2.4, 0, T6); c.fill();
+    c.lineWidth = 4.2; c.beginPath(); c.moveTo(35, 36); c.lineTo(46, 47); c.stroke();
+    c.lineWidth = 2.6; c.beginPath(); c.arc(33.5, 34.5, 5, 3.93 + 0.75, 3.93 - 0.75 + T6); c.stroke();
+  },
+  escudo(c) {   // Ni rozarte: un escudo intacto con la aleta del Guardián
+    c.beginPath(); c.moveTo(32, 13); c.lineTo(46, 18.5); c.quadraticCurveTo(46.5, 38, 32, 50); c.quadraticCurveTo(17.5, 38, 18, 18.5); c.closePath(); c.stroke();
+    c.beginPath(); c.moveTo(24.5, 39); c.quadraticCurveTo(31, 37, 33, 23); c.quadraticCurveTo(36, 33, 40.5, 39); c.closePath(); c.fill();
+  },
+  roca(c) {   // Contra la roca: la aleta del Guardián estrellándose contra una roca
+    c.beginPath(); c.moveTo(36, 51); c.lineTo(37, 39); c.lineTo(40.5, 31); c.lineTo(46, 27.5); c.lineTo(51, 30); c.lineTo(54, 51); c.closePath(); c.fill();
+    c.lineWidth = 2.2; for (const a of [2.35, 2.75, 3.15, 3.55, 3.95]) { c.beginPath(); c.moveTo(33 + Math.cos(a) * 3.5, 35 + Math.sin(a) * 3.5); c.lineTo(33 + Math.cos(a) * 9.5, 35 + Math.sin(a) * 9.5); c.stroke(); }
+    c.beginPath(); c.moveTo(11, 47); c.quadraticCurveTo(19, 45.5, 21, 34); c.quadraticCurveTo(24, 42, 28, 47); c.closePath(); c.fill();
+  },
+  ventosas(c) {   // Fuera de su alcance: el tentáculo del calamar que no llega al submarino
+    c.lineWidth = 4.2; c.beginPath(); c.moveTo(15, 50); c.bezierCurveTo(16, 36, 26, 30, 31, 30); c.stroke();
+    c.lineWidth = 3; c.beginPath(); c.moveTo(31, 30); c.bezierCurveTo(36, 30, 37, 24, 33, 22.5); c.stroke();
+    c.lineWidth = 2; c.beginPath(); c.moveTo(33, 22.5); c.quadraticCurveTo(29.5, 22, 30.5, 25.5); c.stroke();
+    for (const [x, y] of [[19.5, 43], [22, 38.5], [26, 35], [30.5, 34]]) { c.beginPath(); c.arc(x, y, 1.3, 0, 6.283); c.fill(); }
+    c.beginPath(); c.moveTo(39, 17); c.lineTo(48, 17); c.quadraticCurveTo(51, 17, 51, 20); c.quadraticCurveTo(51, 23, 48, 23); c.lineTo(39, 23); c.quadraticCurveTo(36.5, 23, 36.5, 20); c.quadraticCurveTo(36.5, 17, 39, 17); c.fill();
+    c.fillRect(41, 14.5, 4, 3);
+  },
+  mandibula(c) {   // El silencio aleja: unas mandíbulas abiertas que muerden el agua
+    const Q = (x0, y0, cx, cy, x1, y1, t) => [(1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1, (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1];
+    c.lineWidth = 3; c.beginPath(); c.moveTo(14, 28); c.quadraticCurveTo(32, 12, 50, 28); c.stroke(); c.beginPath(); c.moveTo(16, 38); c.quadraticCurveTo(32, 54, 48, 38); c.stroke();
+    for (let i = 1; i < 7; i++) { const t = i / 7, [x, y] = Q(14, 28, 32, 12, 50, 28, t), [xb, yb] = Q(16, 38, 32, 54, 48, 38, t);
+      c.beginPath(); c.moveTo(x - 2, y + 0.5); c.lineTo(x, y + 5.5); c.lineTo(x + 2, y + 0.5); c.fill();
+      c.beginPath(); c.moveTo(xb - 2, yb - 0.5); c.lineTo(xb, yb - 5.5); c.lineTo(xb + 2, yb - 0.5); c.fill(); }
+  },
+  abrazo(c) {   // Fuera de su abrazo: el kraken abajo, con los brazos abiertos, y el submarino que se aleja
+    c.save(); c.translate(25, 37); c.scale(0.6, 0.6); c.translate(-32, -30); SIMBOLO.kraken(c); c.restore();
+    c.beginPath(); c.moveTo(39, 17); c.lineTo(48, 17); c.quadraticCurveTo(51, 17, 51, 20); c.quadraticCurveTo(51, 23, 48, 23); c.lineTo(39, 23); c.quadraticCurveTo(36.5, 23, 36.5, 20); c.quadraticCurveTo(36.5, 17, 39, 17); c.fill();
+    c.fillRect(41, 14.5, 4, 3);
+    c.lineWidth = 1.6; for (const [x0, y0, x1, y1] of [[33, 30, 38, 26], [36, 33, 42, 28.5], [39, 36, 45, 31]]) { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+  },
+  nucleo(c) {   // Núcleo abisal: el casco hexagonal con el cristal del núcleo dentro
+    c.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283 + 0.52; c.lineTo(32 + Math.cos(a) * 16, 32 + Math.sin(a) * 16); } c.closePath(); c.stroke();
+    c.beginPath(); c.moveTo(32, 21); c.lineTo(39, 32); c.lineTo(32, 43); c.lineTo(25, 32); c.closePath(); c.fill();
+    c.lineWidth = 1.6; for (const [x0, y0, x1, y1] of [[22, 22, 25.5, 25.5], [42, 22, 38.5, 25.5], [22, 42, 25.5, 38.5], [42, 42, 38.5, 38.5]]) { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+  },
+  red(c) {   // Sin red: la red de seguridad, rota en el centro, y la caída por el agujero
+    c.lineWidth = 2.4; c.beginPath(); c.moveTo(13, 21); c.quadraticCurveTo(32, 29, 51, 21); c.stroke();   // la cuerda de arriba
+    c.save(); c.beginPath(); c.moveTo(13, 21); c.quadraticCurveTo(32, 29, 51, 21); c.lineTo(48, 40); c.quadraticCurveTo(32, 50, 16, 40); c.closePath(); c.clip();
+    c.lineWidth = 1.5; for (let x = -10; x <= 70; x += 6) { c.beginPath(); c.moveTo(x, 18); c.lineTo(x + 30, 52); c.moveTo(x + 30, 18); c.lineTo(x, 52); c.stroke(); }
+    c.restore();
+    c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.ellipse(32, 35, 7, 6.5, 0, 0, 6.283); c.fill(); c.restore();   // el agujero
+    c.lineWidth = 1.5; c.beginPath(); c.moveTo(16, 40); c.quadraticCurveTo(32, 50, 48, 40); c.stroke();
+    c.lineWidth = 3; c.beginPath(); c.moveTo(32, 27); c.lineTo(32, 47); c.stroke(); c.beginPath(); c.moveTo(26.5, 42); c.lineTo(32, 48.5); c.lineTo(37.5, 42); c.stroke();
+  },
+  batisfera(c) {   // A la antigua: una batisfera colgada de su cable, como las de los años treinta
+    const T6 = 6.283; c.lineWidth = 2; c.beginPath(); c.moveTo(32, 10); c.lineTo(32, 20); c.stroke();
+    c.lineWidth = 2.6; c.beginPath(); c.arc(32, 33, 12, 0, T6); c.stroke(); c.beginPath(); c.arc(32, 33, 4.2, 0, T6); c.stroke();
+    c.fillRect(29, 19.5, 6, 2.5); for (let k = 0; k < 10; k++) { const a = k / 10 * T6; c.beginPath(); c.arc(32 + Math.cos(a) * 8.3, 33 + Math.sin(a) * 8.3, 0.9, 0, T6); c.fill(); }
+    c.beginPath(); c.arc(40, 27, 2, 0, T6); c.stroke();
+  },
+  flota(c) {   // Flota completa: tres submarinos en formación
+    const sub = (x, y, e) => { c.save(); c.translate(x, y); c.scale(e, e);
+      c.beginPath(); c.moveTo(-8, -3); c.lineTo(6, -3); c.quadraticCurveTo(10, -3, 10, 0); c.quadraticCurveTo(10, 3, 6, 3); c.lineTo(-8, 3); c.quadraticCurveTo(-10, 3, -10, 0); c.quadraticCurveTo(-10, -3, -8, -3); c.fill();
+      c.fillRect(-3, -6, 5, 3.2); c.fillRect(-13, -2.2, 2.2, 4.4); c.restore(); };
+    sub(30, 21, 0.85); sub(36, 32, 1); sub(28, 43, 0.85);
+  },
+  sinPulso(c) {   // Sin descarga: el pulso tachado
+    SIMBOLO.pulso(c); c.lineWidth = 3.2; c.beginPath(); c.moveTo(18, 46); c.lineTo(46, 18); c.stroke();
+  },
+  bateria(c) {   // A oscuras y en silencio: la batería entera, sin un solo fallo
+    c.lineWidth = 2.6; c.beginPath(); c.roundRect(17, 23, 27, 18, 2.5); c.stroke(); c.fillRect(44, 28, 3.5, 8);
+    for (const x of [21, 28, 35]) c.fillRect(x, 27, 5, 10);
+  },
+  pico(c) {   // Mano de minero: martillo y pico cruzados
+    c.lineWidth = 3; c.beginPath(); c.moveTo(18, 47); c.lineTo(42, 23); c.moveTo(46, 47); c.lineTo(22, 23); c.stroke();
+    c.lineWidth = 2.6; c.beginPath(); c.moveTo(35, 16); c.quadraticCurveTo(44, 18, 49, 28); c.stroke(); c.beginPath(); c.moveTo(35, 16); c.quadraticCurveTo(38, 23, 42, 23); c.stroke();
+    c.save(); c.translate(22, 23); c.rotate(0.785); c.fillRect(-7, -3.2, 14, 6.4); c.restore();
+  },
+  estrella(c) {   // Élite: estrella con dos ramas de laurel
+    c.beginPath(); for (let k = 0; k < 10; k++) { const a = -1.571 + k / 10 * 6.283, r = k % 2 ? 4.6 : 11; c.lineTo(32 + Math.cos(a) * r, 29 + Math.sin(a) * r); } c.closePath(); c.fill();
+    c.lineWidth = 1.6; for (const s of [-1, 1]) { c.beginPath(); c.arc(32, 30, 15, s < 0 ? 2.0 : 0.2, s < 0 ? 2.95 : 1.15); c.stroke();
+      for (const a of [0.35, 0.6, 0.85, 1.1]) { const aa = s < 0 ? 3.14 - a : a, x = 32 + Math.cos(aa) * 15, y = 30 + Math.sin(aa) * 15;
+        c.beginPath(); c.ellipse(x, y, 1.4, 3, aa + 1.2 * s, 0, 6.283); c.fill(); } }
+  },
+  lupa(c) {   // Lo que queda debajo (la primera pieza de colección): la lupa sobre un destello
+    c.lineWidth = 3; c.beginPath(); c.arc(28, 28, 9.5, 0, 6.283); c.stroke(); c.lineWidth = 5; c.beginPath(); c.moveTo(35, 35); c.lineTo(45, 45); c.stroke();
+    c.beginPath(); c.moveTo(28, 21.5); c.lineTo(29.6, 26.4); c.lineTo(34.5, 28); c.lineTo(29.6, 29.6); c.lineTo(28, 34.5); c.lineTo(26.4, 29.6); c.lineTo(21.5, 28); c.lineTo(26.4, 26.4); c.closePath(); c.fill();
+  },
+  cofre(c) {   // Inventario del fondo: el cofre de la colección
+    c.lineWidth = 2.6; c.beginPath(); c.rect(17, 30, 30, 15); c.stroke();
+    c.beginPath(); c.moveTo(17, 30); c.lineTo(17, 25); c.quadraticCurveTo(32, 15, 47, 25); c.lineTo(47, 30); c.stroke();
+    c.lineWidth = 2; c.beginPath(); c.moveTo(23, 22); c.lineTo(23, 45); c.moveTo(41, 22); c.lineTo(41, 45); c.stroke(); c.fillRect(29.5, 28, 5, 7);
+  },
+  amonites(c) {   // Lo que la roca guardaba: un amonites, con las costillas en la última vuelta
+    c.lineWidth = 2.4; c.beginPath(); for (let t = 0; t <= 14.2; t += 0.15) { const r = 1.2 + t * 1.05; c.lineTo(32 + Math.cos(t) * r, 32 + Math.sin(t) * r); } c.stroke();
+    c.lineWidth = 1.5; for (let t = 8.4; t <= 14.1; t += 0.42) { const r = 1.2 + t * 1.05, ri = 1.2 + (t - 6.283) * 1.05 + 1.4; c.beginPath(); c.moveTo(32 + Math.cos(t) * (r - 0.8), 32 + Math.sin(t) * (r - 0.8)); c.lineTo(32 + Math.cos(t) * ri, 32 + Math.sin(t) * ri); c.stroke(); }
+  },
+  timon(c) {   // Lo que se llevó el mar: el timón de un barco
+    const T6 = 6.283; c.lineWidth = 3; c.beginPath(); c.arc(32, 32, 10, 0, T6); c.stroke(); c.beginPath(); c.arc(32, 32, 3.2, 0, T6); c.fill();
+    c.lineWidth = 2.2; for (let k = 0; k < 8; k++) { const a = k / 8 * T6, ca = Math.cos(a), sa = Math.sin(a);
+      c.beginPath(); c.moveTo(32 + ca * 3, 32 + sa * 3); c.lineTo(32 + ca * 16.5, 32 + sa * 16.5); c.stroke(); c.beginPath(); c.arc(32 + ca * 17.5, 32 + sa * 17.5, 2.1, 0, T6); c.fill(); }
+  },
+  pecioSub(c) {   // Lo que dejaste atrás: tu submarino hundido, medio enterrado
+    c.save(); c.translate(31, 31); c.rotate(-0.32);
+    c.beginPath(); c.moveTo(-12, -4.5); c.lineTo(9, -4.5); c.quadraticCurveTo(15, -4.5, 15, 0); c.quadraticCurveTo(15, 4.5, 9, 4.5); c.lineTo(-12, 4.5); c.quadraticCurveTo(-15, 4.5, -15, 0); c.quadraticCurveTo(-15, -4.5, -12, -4.5); c.fill();
+    c.fillRect(-4, -9, 7, 4.6); c.fillRect(-19, -3, 3, 6); c.restore();
+    c.lineWidth = 2.4; c.beginPath(); c.moveTo(13, 43); c.quadraticCurveTo(22, 39, 32, 42); c.quadraticCurveTo(42, 45, 51, 41); c.stroke();
+    c.lineWidth = 1.5; for (const [x, y, r] of [[41, 20, 2], [44, 15, 1.4], [39, 13, 1]]) { c.beginPath(); c.arc(x, y, r, 0, 6.283); c.stroke(); }
+  },
+  roce(c) {   // Como Lucía: el costado enorme que pasa por encima, con su línea de luces, y tú quieto debajo
+    c.beginPath(); c.arc(32, 64, 33, 3.52, 5.9); c.arc(32, 64, 24, 5.9, 3.52, true); c.closePath(); c.fill();
+    c.save(); c.globalCompositeOperation = 'destination-out';
+    for (let k = 0; k < 8; k++) { const a = 3.72 + k * 0.27; c.beginPath(); c.arc(32 + Math.cos(a) * 28.5, 64 + Math.sin(a) * 28.5, 1.3, 0, 6.283); c.fill(); }
+    c.restore();
+    c.beginPath(); c.moveTo(28, 44); c.lineTo(36, 44); c.quadraticCurveTo(39, 44, 39, 46.5); c.quadraticCurveTo(39, 49, 36, 49); c.lineTo(28, 49); c.quadraticCurveTo(25.5, 49, 25.5, 46.5); c.quadraticCurveTo(25.5, 44, 28, 44); c.fill();
+    c.fillRect(30, 41.5, 3.5, 2.8);
+  },
+  microfono(c) {   // En silencio: el micrófono del registro de voz de Perséfone
+    c.lineWidth = 2.4; c.beginPath(); c.roundRect(26, 13, 12, 20, 6); c.stroke();
+    c.lineWidth = 1.4; for (const y of [19, 23, 27]) { c.beginPath(); c.moveTo(28.5, y); c.lineTo(35.5, y); c.stroke(); }
+    c.lineWidth = 2.4; c.beginPath(); c.arc(32, 27, 10, 0.2, 2.94); c.stroke(); c.beginPath(); c.moveTo(32, 37); c.lineTo(32, 44); c.moveTo(24, 45); c.lineTo(40, 45); c.stroke();
+  },
+  eco(c) {   // Sigo aquí: la firma que sale y la que vuelve
+    for (const x of [16, 22, 28]) { c.beginPath(); c.arc(x, 25, 2.2, 0, 6.283); c.fill(); }
+    c.lineWidth = 2.4; c.beginPath(); c.moveTo(32, 25); c.lineTo(47, 25); c.stroke(); c.beginPath(); c.moveTo(43, 21); c.lineTo(48, 25); c.lineTo(43, 29); c.stroke();
+    for (const x of [36, 42, 48]) { c.beginPath(); c.arc(x, 39, 2.2, 0, 6.283); c.fill(); }
+    c.beginPath(); c.moveTo(32, 39); c.lineTo(17, 39); c.stroke(); c.beginPath(); c.moveTo(21, 35); c.lineTo(16, 39); c.lineTo(21, 43); c.stroke();
+  }
+});
 // Aviso de logro: ficha con la medalla, más larga que un aviso normal
 function avisoLogro(L) {
   encolarAviso({ t: 'logro:' + L.n, tipo: 'oro', ms: 4200, el: () => {   // v236: por la cola de avisos
@@ -33293,7 +33483,7 @@ const cacheTrofeos = new Map();
 function iconoTrofeo(id, px = 128) {
   const T = TROFEOS[id]; if (!T) return '';
   const clave = id + px; if (cacheTrofeos.has(clave)) return cacheTrofeos.get(clave);
-  const cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const cv = lienzoCPU(px, px);   // v315
   const c = cv.getContext('2d'); c.scale(px / 128, px / 128); T.dibujo(c);
   const url = cv.toDataURL(); cacheTrofeos.set(clave, url); return url;
 }
