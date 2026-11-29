@@ -2192,7 +2192,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v310</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v311</span></p>
     </div>
   </div>
 
@@ -3675,7 +3675,7 @@ const Sonido = {
   // reintenta en el siguiente toque o tecla (desbloquear), que durante una inmersión llegan enseguida
   sonarPista(P, si) {
     if (!P || !P.ok || !P.el) return;
-    if (si) { if (P.el.paused && !(P.unaVez && P.el.ended)) P.el.play().then(() => { P.bloqueada = false; }).catch(() => { P.bloqueada = true; }); }
+    if (si) { if (P.el.paused && !(P.unaVez && P.el.ended)) prfEvento('música'); if (P.el.paused && !(P.unaVez && P.el.ended)) P.el.play().then(() => { P.bloqueada = false; }).catch(() => { P.bloqueada = true; }); }
     else if (!P.el.paused) P.el.pause();
   },
   precargarFinal() { const P = this.listo && this.pista('final'); if (P && P.el && (P.el.paused || P.el.ended)) { P.el.preload = 'auto'; try { P.el.currentTime = 0; } catch (e) { } } },
@@ -4723,7 +4723,7 @@ const Voz = {
     if (!G || !G.opciones.sonido || !Sonido.listo || !this.hay(id) || this.dicha(id)) return;
     if (((G.opciones.vol || {}).voz ?? 0.8) <= 0) return;
     if (this.actual) { if (this.cola !== id) { this.cola = id; this.tCola = performance.now(); } return; }
-    G.voces = G.voces || {}; G.voces[id] = true;
+    G.voces = G.voces || {}; G.voces[id] = true; prfEvento('voz ' + id);   // v311
     this.actual = id;   // ocupa el canal ya, aunque el audio tarde unos milisegundos en llegar
     this.cargar(id).then(b => { if (this.actual !== id) return; if (b) this.sonar(b, id); else this.fin(); });
   },
@@ -26264,7 +26264,7 @@ function dibujarCriatura(c, sx, sy, E) {
    icono, para no llenar la pantalla de texto. La ficha aparece con un barrido corto, como si el escáner la leyera. */
 const imgsMat = new Map();
 function imgMat(k) {   // los mismos iconos del Mercado, como imágenes para el lienzo
-  let im = imgsMat.get(k); if (!im) { im = new Image(); im.src = iconoMaterial(k); imgsMat.set(k, im); } return im.complete ? im : null;
+  let im = imgsMat.get(k); if (!im) { prfEvento('imagen de icono'); im = new Image(); im.src = iconoMaterial(k); imgsMat.set(k, im); } return im.complete ? im : null;
 }
 function etiquetasNodos(visibles, sx, sy, E) {
   const I = inm, s = I.sub, obj = I.cercano && I.cercano.tipo === 'nodo' ? I.cercano.n : null, ahora = I.t;
@@ -28585,7 +28585,7 @@ const ICONO_AVISO = { mal: 'estado-peligro', oro: 'estado-destaca', ok: 'accion-
 const maxAvisos = () => document.body.classList.contains('tactil') ? 1 : 3;
 function toast(t, tipo, ms) { encolarAviso({ t, tipo: tipo || '', ms }); }
 function encolarAviso(a) {
-  const C = AVISOS; a.t0 = performance.now();
+  const C = AVISOS; a.t0 = performance.now(); prfEvento('aviso');   // v311
   if (a.t && (C.vivos.some(v => v.a.t === a.t) || C.cola.some(c => c.t === a.t))) return;   // ya se ve o ya espera
   if (a.tipo === 'mal') { const i = C.cola.findIndex(c => c.tipo !== 'mal'); if (i < 0) C.cola.push(a); else C.cola.splice(i, 0, a); }
   else C.cola.push(a);
@@ -29656,7 +29656,7 @@ function prfEnv(n, fn) {
 iniciarMapa = prfEnv('mapa de cueva', iniciarMapa); avanzarMapa = prfEnv('mapa de cueva', avanzarMapa); mapaCueva = prfEnv('mapa de cueva', mapaCueva);
 avanzarTalla = prfEnv('borde de cueva', avanzarTalla); talladoCueva = prfEnv('borde de cueva', talladoCueva); tallaGruta = prfEnv('borde de gruta', tallaGruta); grutaCueva = prfEnv('gruta', grutaCueva);
 hornearYGuardar = prfEnv('textura de pared', hornearYGuardar);
-abanicoVisible = prfEnv('sombras de cueva', abanicoVisible); mascaraLuzSuave = prfEnv('sombras de cueva', mascaraLuzSuave);
+abanicoVisible = prfEnv('sombras de cueva', abanicoVisible); iconoMaterial = prfEnv('icono de material', iconoMaterial); mascaraLuzSuave = prfEnv('sombras de cueva', mascaraLuzSuave);
 spriteEstacion = prfEnv('estación', spriteEstacion); precalentarPecios = prfEnv('pecio', precalentarPecios); capaSuperficie = prfEnv('superficie', capaSuperficie);
 nodosChunk = prfEnv('tramo nuevo', nodosChunk); decorChunk = prfEnv('tramo nuevo', decorChunk);
 vetasCueva = prfEnv('vetas de cueva', vetasCueva); nodosCueva = prfEnv('vetas de cueva', nodosCueva); alijosCueva = prfEnv('vetas de cueva', alijosCueva);
@@ -29673,15 +29673,17 @@ function acumularInforme(t, ms, hueco, contarHueco) {
   for (const k in PRF.x) R.x[k] = (R.x[k] || 0) + PRF.x[k];
   if (ms > 33) { R.n33++; if (nueva) R.n33nueva++; }
   if (R.tir.length < 5 || ms > R.tir[R.tir.length - 1].ms) {
-    R.tir.push({ ms, hueco: contarHueco ? hueco : 0, y, nueva, v: PRF.v, x: PRF.x }); R.tir.sort((a, b) => b.ms - a.ms); if (R.tir.length > 5) R.tir.pop();
+    R.tir.push({ ms, hueco: contarHueco ? hueco : 0, y, nueva, v: PRF.v, x: PRF.x, ev: PRF.ev }); R.tir.sort((a, b) => b.ms - a.ms); if (R.tir.length > 5) R.tir.pop();
   }
   // ventanas de 1 s: se guardan las 3 más lentas (menos fotogramas por segundo), con su media por tramo
-  let S = R.seg; if (!S) S = R.seg = { t0: t, n: 0, ms: 0, v: {}, y };
-  S.n++; S.ms += ms; for (const k in PRF.v) S.v[k] = (S.v[k] || 0) + PRF.v[k];
+  let S = R.seg; if (!S) S = R.seg = { t0: t, n: 0, ms: 0, v: {}, x: {}, ev: [], peor: 0, y };
+  S.n++; S.ms += ms; if (ms > S.peor) S.peor = ms; for (const k in PRF.v) S.v[k] = (S.v[k] || 0) + PRF.v[k];
+  for (const k in PRF.x) S.x[k] = (S.x[k] || 0) + PRF.x[k];
+  if (PRF.ev) for (const e of PRF.ev) if (S.ev.length < 6 && !S.ev.includes(e)) S.ev.push(e);
   if (t - S.t0 >= 1000) {
     const fps = S.n * 1000 / (t - S.t0);
     if (R.lentos.length < 3 || fps < R.lentos[R.lentos.length - 1].fps) {
-      R.lentos.push({ fps, ms: S.ms / S.n, y: S.y, v: S.v, n: S.n }); R.lentos.sort((a, b) => a.fps - b.fps); if (R.lentos.length > 3) R.lentos.pop();
+      R.lentos.push({ fps, ms: S.ms / S.n, y: S.y, v: S.v, x: S.x, ev: S.ev, peor: S.peor, n: S.n }); R.lentos.sort((a, b) => a.fps - b.fps); if (R.lentos.length > 3) R.lentos.pop();
     }
     R.seg = null;
   }
@@ -29693,20 +29695,27 @@ function informeRendimientoHTML() {
   const lin = [];
   lin.push(`${fmt(R.n)} fotogramas · ${Math.round(fpsMedia)} fps de media · juego ${f1(R.ms / R.n)} ms por fotograma`);
   lin.push(`tirones de más de 33 ms: ${R.n33} (${R.n33nueva} en zona nueva, ${R.n33 - R.n33nueva} en zona ya vista) · huecos fuera del juego: ${R.nFuera}`);
-  lin.push(`media: ${prfTexto(med(R.v), 7) || '—'}`);
-  const dentro = prfTexto(med(R.x), 4); if (dentro) lin.push(`preparaciones (media): ${dentro}`);
+  lin.push(`media (ms por fotograma): ${prfTexto(med(R.v), 9, true) || '—'}`);
+  const dentro = prfTexto(med(R.x), 5, true); if (dentro) lin.push(`preparaciones (media): ${dentro}`);
   lin.push('');
   lin.push('PEORES FOTOGRAMAS');
-  for (const T of R.tir) { const d = prfTexto(T.x, 3); lin.push(`${Math.round(T.ms)} ms a ${fmt(T.y)} m (${T.nueva ? 'zona nueva' : 'ya vista'}${T.hueco ? ` · hueco ${Math.round(T.hueco)}` : ''}): ${prfTexto(T.v, 4) || '—'}${d ? ` | de ello: ${d}` : ''}`); }
+  for (const T of R.tir) { const d = prfTexto(T.x, 3); lin.push(`${Math.round(T.ms)} ms a ${fmt(T.y)} m (${T.nueva ? 'zona nueva' : 'ya vista'}${T.hueco ? ` · hueco ${Math.round(T.hueco)}` : ''}): ${prfTexto(T.v, 4) || '—'}${d ? ` | de ello: ${d}` : ''}${T.ev ? ` | sucesos: ${T.ev.join(', ')}` : ''}`); }
   lin.push('');
   lin.push('SEGUNDOS MÁS LENTOS');
-  for (const L of R.lentos) { const m = {}; for (const k in L.v) m[k] = L.v[k] / L.n; lin.push(`${Math.round(L.fps)} fps a ${fmt(L.y)} m · juego ${f1(L.ms)} ms: ${prfTexto(m, 4) || '—'}`); }
+  for (const L of R.lentos) {
+    const m = {}; for (const k in L.v) m[k] = L.v[k] / L.n; const d = prfTexto(L.x, 3);
+    lin.push(`${Math.round(L.fps)} fps a ${fmt(L.y)} m · ${L.n} fotogramas · juego ${f1(L.ms)} ms y peor ${Math.round(L.peor)}: ${prfTexto(m, 4, true) || '—'}${d ? ` | preparaciones (suma del segundo): ${d}` : ''}${L.ev.length ? ` | sucesos: ${L.ev.join(', ')}` : ''}`);
+  }
   return `<h3 class="inf-rend-tit">Rendimiento de esta inmersión <span>(modo desarrollador)</span></h3><pre class="inf-rend">${escapar(lin.join('\n'))}</pre><div class="acciones inf-rend-acc"><button class="boton" type="button" data-modal="copiarInforme">Copiar informe</button></div>`;
 }
-function prfTexto(o, max) {   // «luces 52 · paredes 9» con los tramos de más de 1 ms, de mayor a menor
+function prfTexto(o, max, fino) {   // «luces 52 · paredes 9» con los tramos de más de 1 ms (fino: desde 0,1 ms y con un decimal)
   if (!o) return '';
-  return Object.keys(o).filter(k => o[k] >= 1).sort((a, b) => o[b] - o[a]).slice(0, max).map(k => `${k} ${Math.round(o[k])}`).join(' · ');
+  const min = fino ? 0.1 : 1, f = fino ? v => v.toFixed(1).replace('.', ',') : v => Math.round(v);
+  return Object.keys(o).filter(k => o[k] >= min).sort((a, b) => o[b] - o[a]).slice(0, max).map(k => `${k} ${f(o[k])}`).join(' · ');
 }
+// v311 · Sucesos: cosas que pasan en un fotograma y pueden costar fuera del código del juego (una voz que empieza, la
+// música que cambia, un aviso, un icono nuevo que el navegador tiene que descodificar). Se apuntan junto al tirón.
+function prfEvento(n) { if (!PRF.on) return; const e = PRF.ev || (PRF.ev = []); if (e.length < 6 && !e.includes(n)) e.push(n); }
 function medirRendimiento(t, ms) {
   if (!G || !modoDev || !G.opciones.rendimiento) { if (RENDIM.el) RENDIM.el.hidden = true; RENDIM.modoPrev = null; return; }
   if (!RENDIM.el) { RENDIM.el = document.createElement('div'); RENDIM.el.className = 'rendimiento'; document.body.appendChild(RENDIM.el); RENDIM.t0 = t; }
@@ -29715,7 +29724,7 @@ function medirRendimiento(t, ms) {
   if (modo === 'inmersion' && PRF.v && inm) acumularInforme(t, ms, hueco, RENDIM.modoPrev === 'inmersion');   // v310
   RENDIM.modoPrev = modo;
   // v309: el último tirón (> 33 ms de juego) se queda 12 s en pantalla con su desglose, para que dé tiempo a la captura
-  if (ms > 33 && PRF.v) { const I0 = modo === 'inmersion' ? inm : null; RENDIM.tiron = { t, ms, v: PRF.v, x: PRF.x, y: I0 ? I0.sub.y : null }; }
+  if (ms > 33 && PRF.v) { const I0 = modo === 'inmersion' ? inm : null; RENDIM.tiron = { t, ms, v: PRF.v, x: PRF.x, ev: PRF.ev, y: I0 ? I0.sub.y : null }; }
   while (RENDIM.peorVentana.length && t - RENDIM.peorVentana[0][0] > 2000) RENDIM.peorVentana.shift();
   if (t - RENDIM.t0 < 500) return;
   const fps = RENDIM.n * 1000 / Math.max(1, t - RENDIM.t0), media = RENDIM.suma / Math.max(1, RENDIM.n);
@@ -29728,7 +29737,7 @@ function medirRendimiento(t, ms) {
   const T = RENDIM.tiron;
   if (T && t - T.t < 12000) {
     const dentro = prfTexto(T.x, 3);
-    RENDIM.el.textContent += `\ntirón ${Math.round(T.ms)} ms${T.y != null ? ` a ${fmt(T.y)} m` : ''} (hace ${Math.round((t - T.t) / 1000)} s): ${prfTexto(T.v, 4) || '—'}` + (dentro ? `\nde ello: ${dentro}` : '');
+    RENDIM.el.textContent += `\ntirón ${Math.round(T.ms)} ms${T.y != null ? ` a ${fmt(T.y)} m` : ''} (hace ${Math.round((t - T.t) / 1000)} s): ${prfTexto(T.v, 4) || '—'}` + (dentro ? `\nde ello: ${dentro}` : '') + (T.ev ? `\nsucesos: ${T.ev.join(', ')}` : '');
   } else RENDIM.tiron = null;
   RENDIM.el.classList.toggle('mal', fps < 45 || peor > 33);
   RENDIM.n = 0; RENDIM.suma = 0; RENDIM.t0 = t;
@@ -29737,7 +29746,7 @@ function bucle(t) {
   requestAnimationFrame(bucle);
   const a = performance.now();
   PRF.on = !!(G && modoDev && G.opciones.rendimiento);   // v309
-  if (PRF.on) { PRF.v = {}; PRF.x = {}; PRF.hijos = 0; PRF.t = a; } else PRF.v = PRF.x = null;
+  if (PRF.on) { PRF.v = {}; PRF.x = {}; PRF.ev = null; PRF.hijos = 0; PRF.t = a; } else PRF.v = PRF.x = PRF.ev = null;
   bucleInterno(t);
   prf('sonido y resto');
   medirRendimiento(t, performance.now() - a);
