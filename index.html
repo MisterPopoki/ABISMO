@@ -1698,6 +1698,9 @@ label.vol input[type=range]{width:100%;accent-color:var(--laton);min-height:28px
 .cons-fila{display:flex;align-items:center;gap:var(--esp-3);flex-wrap:wrap;padding:var(--esp-2) 0;border-top:1px solid var(--linea)}
 .cons-fila:first-of-type{border-top:0}
 .cons-txt{flex:1 1 200px;display:flex;flex-direction:column}
+.cons-cab{flex:1 1 240px;display:flex;align-items:center;gap:var(--esp-3);min-width:0}
+.cons-cab .cons-txt{flex:1 1 auto;min-width:0}
+.cons-ico{width:48px;height:48px;flex:none;margin:-4px 0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
 .cons-txt b{display:flex;align-items:center;font:600 14.5px var(--font-cuerpo)}
 .cons-ten{font-size:12.5px;color:var(--apagado)}
 .pz-est.apagada{border:0;padding:0 4px;opacity:.7}
@@ -2171,7 +2174,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v304</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v305</span></p>
     </div>
   </div>
 
@@ -10428,12 +10431,7 @@ function render(dt) {
   dibujarRescates(sx, sy, E, yTop, yBot, I.t);   // pecios de los sumergibles de pruebas (rescates aceptados)
   dibujarObjPersefone(sx, sy, E, yTop, yBot);   // lo que Perséfone se llevó
   // Balizas de cueva colocadas
-  for (const b of G.balizasColocadas) {
-    if (b.y < yTop - 5 || b.y > yBot + 5) continue;
-    ctx.save(); ctx.translate(sx(b.x), sy(b.y)); ctx.scale(E, E);
-    ctx.fillStyle = '#4b5558'; ctx.fillRect(-0.35, -0.2, 0.7, 0.5); ctx.fillRect(-0.06, -1.6, 0.12, 1.4);
-    ctx.restore();
-  }
+  for (const b of G.balizasColocadas) if (b.y > yTop - 5 && b.y < yBot + 5) dibujarBaliza(b, sx, sy, E);   // v305
 
   // Nodos de recursos visibles
   const tam = BAL.spawn.tamChunk, visibles = [];
@@ -10557,7 +10555,7 @@ function render(dt) {
     for (const b of bengalasVis) fan(b.x, b.y, 0, 1, 0, 6.283, BAL.bengalas.radio * brilloBengala(b), 40);   // la luz de la bengala también se para en la roca
     if (ventralOn) { const ap = BAL.luces.aperturaVentral || 0.38; fan(s.x + (s.derecha ? 2.8 : -2.8), s.y + 1.45, 1, 0, Math.PI / 2 - ap, Math.PI / 2 + ap, (BAL.luces.alcanceVentral || 30) * vis, 28); }
     // Balizas estroboscópicas de Mikel: en el destello, cada una ilumina lo que ve a su alrededor (la luz se para en la roca)
-    for (const b of estrobosVisibles) fan(b.x, b.y - 1.7, 0, 1, 0, 6.283, BAL.expedicion.estrobos.radio, 40);
+    for (const b of estrobosVisibles) fan(b.x, b.y - BALIZA_LUZ, 0, 1, 0, 6.283, BAL.expedicion.estrobos.radio, 40);
     pvLuz = pvs[0];
   }
   // La luz solo toca agua y los primeros metros de pared: este recorte da el borde suave a lo largo de la roca
@@ -10608,7 +10606,7 @@ function render(dt) {
     capa.fillStyle = gb; capa.beginPath(); capa.arc(bx, by, Rb, 0, 6.283); capa.fill();
   }
   for (const b of estrobosVisibles) {   // el destello de las balizas estroboscópicas
-    const bx = sx(b.x), by = sy(b.y - 1.7), Rb = XE.radio * E, gb = capa.createRadialGradient(bx, by, 0, bx, by, Rb);
+    const bx = sx(b.x), by = sy(b.y - BALIZA_LUZ), Rb = XE.radio * E, gb = capa.createRadialGradient(bx, by, 0, bx, by, Rb);
     gb.addColorStop(0, `rgba(0,0,0,${1})`); gb.addColorStop(0.45, `rgba(0,0,0,${.75})`); gb.addColorStop(1, `rgba(0,0,0,${0})`);
     capa.fillStyle = gb; capa.beginPath(); capa.arc(bx, by, Rb, 0, 6.283); capa.fill();
   }
@@ -10720,7 +10718,7 @@ function render(dt) {
   brillosEstaciones(brillo, sx, sy, E, yTop, yBot, I.t);
   brillosFondeo(brillo, sx, sy, E, I.t);
   if (expMontadas().estrobos && (I.t % BAL.expedicion.estrobos.periodo) < 0.28)   // destello de las balizas estroboscópicas
-    for (const b of G.balizasColocadas) if (b.y > yTop - 10 && b.y < yBot + 10) { brillo(sx(b.x), sy(b.y - 1.7), 5 * E, 'rgb(250,250,240)', 0.9); brillo(sx(b.x), sy(b.y - 1.7), 1.2 * E, 'rgb(255,255,255)', 1); }
+    for (const b of G.balizasColocadas) if (b.y > yTop - 10 && b.y < yBot + 10) { brillo(sx(b.x), sy(b.y - BALIZA_LUZ), 5 * E, 'rgb(250,250,240)', 0.9); brillo(sx(b.x), sy(b.y - BALIZA_LUZ), 1.2 * E, 'rgb(255,255,255)', 1); }
   for (const e of G.encargosActivos) {   // luces de las misiones: contenedor (ámbar) y balizas desplegadas (verde)
     if (e.tipo === 'recuperacion' && !I.contenedores[e.id]) { const q = posContenedor(e); if (q.y > yTop - 10 && q.y < yBot + 10 && Math.sin(I.t * 3) > -0.2) brillo(sx(q.x), sy(q.y - 1.6), 4 * E, 'rgb(255,190,60)', 0.85); }
     const b = I.balizas[e.id]; if (b && b !== 'cargada' && b.y > yTop - 10 && b.y < yBot + 10 && Math.sin(I.t * 2.5) > 0) brillo(sx(b.x), sy(b.y - 3), 3 * E, 'rgb(90,255,150)', 0.9);
@@ -10831,7 +10829,7 @@ function render(dt) {
   for (const d of decorVis) { const T = DECOR_ID[d.tipo]; if (T && T.brillo) brillo(sx(d.x - d.lado * d.T * 0.35), sy(d.y - d.T * 0.6), d.T * 0.9 * E, T.brillo, 0.18 + 0.12 * Math.sin(I.t * 0.8 + d.fase)); }   // plumas de mar bioluminiscentes
   for (const T of talleresSecretos()) if (T.deck > yTop - 30 && T.deck < yBot + 25) brillosTaller(T, brillo, sx, sy, E, I.t);   // v181
   for (const n of visibles) if (VETA[n.mat] && VETA[n.mat].pintar) luzVeta(n, sx(n.pared ? n._xp : n.x), sy(n.y), E, I.t);   // v270
-  for (const b of G.balizasColocadas) if (b.y > yTop - 5 && b.y < yBot + 5) brillo(sx(b.x), sy(b.y - 1.7), 2.4 * E, 'rgb(200,255,120)', 0.55 + 0.25 * Math.sin(I.t * 2 + b.id));
+  for (const b of G.balizasColocadas) if (b.y > yTop - 5 && b.y < yBot + 5) brillo(sx(b.x), sy(b.y - BALIZA_LUZ), 2.4 * E, 'rgb(200,255,120)', 0.55 + 0.25 * Math.sin(I.t * 2 + b.id));
   for (const r of recolVis) {   // piloto del recolector: verde que parpadea mientras produce, ámbar fijo cuando está lleno
     const e = estadoRecol(r);
     if (r.tier === 'r3') brillo(sx(r.x - r.lado * 0.53 * RECOL_ESC), sy(r.y - 0.24 * RECOL_ESC), 0.9 * E, e.lleno ? 'rgb(255,190,80)' : 'rgb(80,230,215)', 0.35);   // v304: el panel de LED
@@ -23861,12 +23859,152 @@ function bengalaCerca(x, y, radio = BAL.bengalas.senuelo) {
   return mejor;
 }
 // El palo de la bengala: tubo oscuro con la punta ardiendo (la llama y la luz van en la capa de brillos)
+// v305 · BALIZA Y BENGALA. Mismo método que los recolectores: lo fijo se pinta una vez a la escala del acercamiento
+// máximo y se estampa; lo que se mueve (la llama y el humo de la bengala), en vivo. Coordenadas en metros (arriba, −).
+// En Unity: un sprite por objeto y, para la bengala, un sistema de partículas para la llama y el humo.
+const CACHE_CONS = new Map();
+function spriteCons(clave, caja, px, dibuja) {
+  const k = clave + '|' + px; let spr = CACHE_CONS.get(k);
+  if (!spr) {
+    if (CACHE_CONS.size > 24) CACHE_CONS.clear();
+    spr = document.createElement('canvas'); spr.width = Math.ceil(caja.w * px); spr.height = Math.ceil(caja.h * px);
+    const g = spr.getContext('2d'); g.scale(px, px); g.translate(-caja.x, -caja.y); g.lineCap = 'round'; g.lineJoin = 'round';
+    dibuja(g, px); CACHE_CONS.set(k, spr);
+  }
+  return spr;
+}
+// Baliza de marcado (v305, a petición del autor: «prefiero que flote»): boya de flotabilidad neutra que se queda donde
+// la sueltas. Flotador de espuma naranja con bandas reflectantes, la luz verde arriba en su jaula y, colgando debajo, un
+// contrapeso de plomo que la mantiene derecha, con un trozo de cabo. Se mece un poco (solo el dibujo).
+// Se dibuja a BALIZA_ESC; la lente queda en (0, −BALIZA_LUZ), donde la ponen la pasada de brillos y las estroboscópicas.
+const BALIZA_ESC = 1.25, BALIZA_LUZ = 0.98 * BALIZA_ESC;
+const CAJA_BALIZA = { x: -0.5, y: -1.3, w: 1.0, h: 1.9 };
+function figuraBaliza(c, px) {
+  const lw = w => Math.max(w, 1 / px);
+  const perno = (x, y, r) => { c.fillStyle = '#111517'; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); c.fillStyle = 'rgba(235,235,225,.85)'; c.beginPath(); c.arc(x + r * 0.2, y - r * 0.3, r * 0.5, 0, 6.283); c.fill(); };
+  // cabo suelto y contrapeso de plomo en forma de gota, colgado de un grillete
+  c.strokeStyle = '#e6dfcb'; c.lineWidth = lw(0.016); c.beginPath(); c.moveTo(0.02, 0.44); c.bezierCurveTo(0.12, 0.5, 0.02, 0.56, 0.16, 0.58); c.stroke();
+  c.strokeStyle = '#20272a'; c.lineWidth = lw(0.03); c.beginPath(); c.moveTo(0, 0.0); c.lineTo(0, 0.16); c.stroke();
+  c.lineWidth = lw(0.022); c.beginPath(); c.ellipse(0, 0.19, 0.035, 0.045, 0, 0, 6.283); c.stroke();
+  const gk = c.createLinearGradient(-0.09, 0, 0.09, 0); gk.addColorStop(0, '#2a3033'); gk.addColorStop(0.35, '#9aa3a7'); gk.addColorStop(1, '#22282a');
+  c.fillStyle = gk; c.beginPath(); c.moveTo(0, 0.22); c.bezierCurveTo(0.1, 0.27, 0.1, 0.42, 0, 0.45); c.bezierCurveTo(-0.1, 0.42, -0.1, 0.27, 0, 0.22); c.fill();
+  c.strokeStyle = '#111517'; c.lineWidth = lw(0.014); c.stroke();
+  // flotador de espuma naranja: volumen, bandas reflectantes y rotulado
+  const flot = () => rr(c, -0.29, -0.78, 0.58, 0.8, 0.27);
+  const gf = c.createLinearGradient(-0.29, 0, 0.29, 0); gf.addColorStop(0, '#7a3008'); gf.addColorStop(0.3, '#ff9a3c'); gf.addColorStop(0.55, '#f07a22'); gf.addColorStop(1, '#6a2806');
+  flot(); c.fillStyle = gf; c.fill();
+  c.save(); flot(); c.clip();
+  const gv = c.createLinearGradient(0, -0.78, 0, 0.02); gv.addColorStop(0, 'rgba(255,240,200,.25)'); gv.addColorStop(0.5, 'rgba(0,0,0,0)'); gv.addColorStop(1, 'rgba(40,10,0,.4)'); c.fillStyle = gv; c.fillRect(-0.3, -0.8, 0.6, 0.84);
+  for (const y0 of [-0.58, -0.24]) {   // bandas reflectantes con su destello
+    c.fillStyle = '#cfd6d8'; c.fillRect(-0.3, y0, 0.6, 0.075);
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(-0.3, y0, 0.08, 0.075); c.fillRect(0.2, y0, 0.1, 0.075);
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.fillRect(-0.12, y0 + 0.012, 0.07, 0.025);
+  }
+  c.fillStyle = 'rgba(30,14,4,.75)'; c.fillRect(-0.12, -0.44, 0.2, 0.03); c.fillRect(-0.12, -0.39, 0.13, 0.025);   // rotulado
+  c.fillStyle = 'rgba(255,230,190,.45)'; c.fillRect(-0.17, -0.7, 0.035, 0.6);   // brillo
+  c.fillStyle = 'rgba(176,160,128,.5)'; c.beginPath(); c.ellipse(0.02, -0.76, 0.18, 0.03, 0, 0, 6.283); c.fill();   // un poco de sedimento posado
+  c.restore();
+  flot(); c.strokeStyle = '#3a1504'; c.lineWidth = lw(0.022); c.stroke();
+  // collarín, cuerpo de la luz con aletas, lente verde con su LED y jaula de varillas
+  const gc = c.createLinearGradient(-0.16, 0, 0.16, 0); gc.addColorStop(0, '#1d2326'); gc.addColorStop(0.4, '#6c797e'); gc.addColorStop(1, '#171c1e');
+  c.fillStyle = gc; rr(c, -0.19, -0.84, 0.38, 0.07, 0.02); c.fill(); perno(-0.12, -0.805, 0.018); perno(0.12, -0.805, 0.018);
+  c.fillStyle = gc; rr(c, -0.14, -0.98, 0.28, 0.15, 0.03); c.fill(); c.strokeStyle = '#0f1314'; c.lineWidth = lw(0.012); c.stroke();
+  c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = lw(0.01); for (let y = -0.95; y < -0.85; y += 0.035) { c.beginPath(); c.moveTo(-0.12, y); c.lineTo(0.12, y); c.stroke(); }
+  const gl = c.createRadialGradient(-0.03, -1.07, 0.005, 0, -0.99, 0.14); gl.addColorStop(0, '#fbffe8'); gl.addColorStop(0.3, '#c6f27a'); gl.addColorStop(0.7, '#6cbf32'); gl.addColorStop(1, '#2d5a14');
+  c.fillStyle = gl; c.beginPath(); c.arc(0, -0.98, 0.13, Math.PI, 0); c.fill();
+  c.strokeStyle = 'rgba(255,255,230,.45)'; c.lineWidth = lw(0.01); for (const r of [0.05, 0.09]) { c.beginPath(); c.arc(0, -0.98, r, Math.PI * 1.1, Math.PI * 1.9); c.stroke(); }
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, -1.02, 0.025, 0, 6.283); c.fill();
+  c.strokeStyle = '#1b2224'; c.lineWidth = lw(0.024);
+  c.beginPath(); for (const x of [-0.14, -0.05, 0.05, 0.14]) { c.moveTo(x, -0.98); c.quadraticCurveTo(x * 1.08, -1.16, 0, -1.18); } c.stroke();
+  c.strokeStyle = 'rgba(200,210,212,.55)'; c.lineWidth = lw(0.01); c.beginPath(); c.moveTo(0.05, -0.98); c.quadraticCurveTo(0.054, -1.16, 0, -1.18); c.stroke();
+  c.strokeStyle = '#1b2224'; c.lineWidth = lw(0.02); c.beginPath(); c.arc(0, -1.21, 0.032, 0, 6.283); c.stroke();
+  // plaquita de identificación colgada del collarín
+  c.strokeStyle = '#2b3236'; c.lineWidth = lw(0.012); c.beginPath(); c.moveTo(0.18, -0.8); c.lineTo(0.3, -0.7); c.stroke();
+  c.save(); c.translate(0.27, -0.7); c.rotate(0.2);
+  c.fillStyle = '#e8e2cc'; rr(c, 0, 0, 0.2, 0.12, 0.02); c.fill(); c.strokeStyle = '#8f8a78'; c.lineWidth = lw(0.01); c.stroke();
+  c.fillStyle = 'rgba(30,30,25,.8)'; c.fillRect(0.025, 0.025, 0.13, 0.022); c.fillRect(0.025, 0.065, 0.08, 0.02); c.restore();
+}
+function dibujarBaliza(b, sx, sy, E) {
+  const t = (inm && inm.t) || 0, fb = b.id * 1.7;   // se mece un poco, cada una a su ritmo (el brillo no se mueve: son centímetros)
+  ctx.save(); ctx.translate(sx(b.x), sy(b.y + 0.04 * Math.sin(t * 1.2 + fb))); ctx.scale(E, E); ctx.rotate(0.05 * Math.sin(t * 0.8 + fb));
+  const K = CAJA_BALIZA, spr = spriteCons('baliza', K, Math.round(pxCacheZoom(ctx.getTransform()) * BALIZA_ESC), figuraBaliza);
+  ctx.scale(BALIZA_ESC, BALIZA_ESC); ctx.drawImage(spr, K.x, K.y, K.w, K.h); ctx.restore();
+}
+// Bengala de mano: cartucho rojo con etiqueta, empuñadura estriada y cordón; la boca (el origen) es lo que arde.
+// Se dibuja a BENGALA_ESC alrededor de la boca (la luz de la pasada de brillos sigue en el mismo punto).
+const BENGALA_ESC = 1.3;
+const CAJA_BENGALA = { x: -0.2, y: -0.12, w: 0.5, h: 1.22 };
+function figuraBengala(c, px, quemada) {
+  const lw = w => Math.max(w, 1 / px);
+  const g = c.createLinearGradient(-0.11, 0, 0.11, 0); g.addColorStop(0, '#4a0d08'); g.addColorStop(0.3, '#e8503a'); g.addColorStop(0.5, '#c8301e'); g.addColorStop(1, '#3e0b07');
+  c.fillStyle = g; rr(c, -0.11, 0.0, 0.22, 0.78, 0.04); c.fill(); c.strokeStyle = '#260705'; c.lineWidth = lw(0.018); c.stroke();
+  // etiqueta con franja y rotulado
+  c.fillStyle = '#efe6cf'; c.fillRect(-0.11, 0.3, 0.22, 0.2); c.fillStyle = '#d7cdb2'; c.fillRect(0.05, 0.3, 0.06, 0.2);
+  c.fillStyle = '#c22d1c'; c.fillRect(-0.11, 0.3, 0.22, 0.03); c.fillRect(-0.11, 0.47, 0.22, 0.03);
+  c.fillStyle = 'rgba(40,30,25,.8)'; c.fillRect(-0.07, 0.36, 0.13, 0.022); c.fillRect(-0.07, 0.4, 0.09, 0.018); c.fillRect(-0.07, 0.435, 0.11, 0.015);
+  c.fillStyle = 'rgba(255,225,205,.4)'; c.fillRect(-0.065, 0.03, 0.028, 0.73);   // brillo
+  // empuñadura estriada y el cordón
+  const gt = c.createLinearGradient(-0.12, 0, 0.12, 0); gt.addColorStop(0, '#141414'); gt.addColorStop(0.4, '#4d4d4a'); gt.addColorStop(1, '#101010');
+  c.fillStyle = gt; rr(c, -0.125, 0.74, 0.25, 0.26, 0.04); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,.65)'; c.lineWidth = lw(0.012); for (let y = 0.77; y < 0.98; y += 0.035) { c.beginPath(); c.moveTo(-0.115, y); c.lineTo(0.115, y); c.stroke(); }
+  c.strokeStyle = '#e0d6b8'; c.lineWidth = lw(0.018); c.beginPath(); c.moveTo(0, 1.0); c.bezierCurveTo(0.12, 1.12, 0.26, 1.02, 0.2, 0.9); c.stroke();
+  // la boca: rascador rojo sin usar, o carbonizada y con ceniza cuando se ha apagado
+  if (quemada) {
+    c.fillStyle = '#17110f'; rr(c, -0.12, -0.1, 0.24, 0.14, 0.05); c.fill();
+    c.fillStyle = 'rgba(165,155,145,.75)'; c.beginPath(); c.arc(-0.03, -0.07, 0.04, 0, 6.283); c.arc(0.05, -0.05, 0.03, 0, 6.283); c.fill();
+    c.fillStyle = 'rgba(90,20,10,.8)'; c.fillRect(-0.11, 0.02, 0.22, 0.05);
+  } else { c.fillStyle = '#3a3330'; rr(c, -0.115, -0.07, 0.23, 0.09, 0.03); c.fill(); c.fillStyle = '#9a2414'; c.fillRect(-0.115, -0.01, 0.23, 0.025); }
+}
+// La llama en capas (halo rojo, lengua naranja, interior amarillo y núcleo blanco), que tiembla hacia arriba en el
+// mundo; chispas que saltan y humo rojizo que sube y se abre
+function llamaBengala(c, k, t, fase, humo) {
+  if (humo) for (let i = 0; i < 3; i++) {
+    const p = (t * 0.4 + i / 3 + fase * 0.1) % 1, R = 0.25 + p * 1.0, y = -0.55 - p * 2.4, x = Math.sin(fase + p * 3 + i) * 0.3 * p;
+    const gh = c.createRadialGradient(x, y, 0, x, y, R); gh.addColorStop(0, `rgba(215,105,100,${(0.3 * k * (1 - p)).toFixed(3)})`); gh.addColorStop(1, 'rgba(215,105,100,0)');
+    c.fillStyle = gh; c.beginPath(); c.arc(x, y, R, 0, 6.283); c.fill();
+  }
+  const h = (0.5 + 0.13 * Math.sin(t * 23 + fase) + 0.07 * Math.sin(t * 41)) * k, w = 0.17 * (0.6 + 0.4 * k), dx = 0.06 * Math.sin(t * 17 + fase);
+  const lengua = (esc, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(-w * esc, 0); c.quadraticCurveTo(-w * esc * 0.9, -h * esc * 0.55, dx * esc, -h * esc - 0.08); c.quadraticCurveTo(w * esc * 0.9, -h * esc * 0.55, w * esc, 0); c.quadraticCurveTo(0, w * esc * 0.7, -w * esc, 0); c.fill(); };
+  const ga = c.createRadialGradient(0, -0.1, 0, 0, -0.1, 0.65); ga.addColorStop(0, `rgba(255,90,60,${(0.45 * k).toFixed(3)})`); ga.addColorStop(1, 'rgba(255,60,40,0)');
+  c.fillStyle = ga; c.beginPath(); c.arc(0, -0.1, 0.65, 0, 6.283); c.fill();
+  lengua(1, 'rgba(255,96,52,.75)'); lengua(0.7, 'rgba(255,176,96,.9)'); lengua(0.42, 'rgba(255,246,214,.97)');
+  c.fillStyle = '#ffffff'; c.beginPath(); c.arc(0, -0.02, 0.07 + 0.03 * k, 0, 6.283); c.fill();
+  // chispas: trazos cortos que salen de la boca y se apagan
+  c.lineWidth = 0.025; c.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const p = (t * 1.6 + i * 0.173 + fase * 0.37) % 1, a = -Math.PI / 2 + Math.sin(i * 12.9 + fase * 3.1) * 1.25, d = 0.12 + p * 0.75;
+    const x = Math.cos(a) * d, y = Math.sin(a) * d + p * p * 0.15;
+    c.strokeStyle = `rgba(255,${200 + (i % 2) * 40},150,${((1 - p) * k).toFixed(3)})`;
+    c.beginPath(); c.moveTo(x - Math.cos(a) * 0.07, y - Math.sin(a) * 0.07); c.lineTo(x, y); c.stroke();
+  }
+}
 function dibujarBengala(b, sx, sy, E) {
-  ctx.save(); ctx.translate(sx(b.x), sy(b.y)); ctx.rotate(b.posada ? 0.9 : 0.3 + 0.2 * Math.sin(b.t * 2)); ctx.scale(E, E);
-  ctx.fillStyle = '#3a1612'; ctx.fillRect(-0.09, 0, 0.18, 0.75);
-  ctx.fillStyle = '#c9a25a'; ctx.fillRect(-0.1, 0.55, 0.2, 0.07);
-  ctx.fillStyle = brilloBengala(b) > 0.05 ? '#fff1e0' : '#2a2422'; ctx.beginPath(); ctx.arc(0, 0, 0.13, 0, 6.283); ctx.fill();
+  const k = brilloBengala(b), quemada = k < 0.05 && b.t > 0.5;
+  ctx.save(); ctx.translate(sx(b.x), sy(b.y)); ctx.scale(E, E);
+  const px = Math.round(pxCacheZoom(ctx.getTransform()) * BENGALA_ESC);
+  ctx.save(); ctx.rotate(b.posada ? 0.9 : 0.3 + 0.2 * Math.sin(b.t * 2)); ctx.scale(BENGALA_ESC, BENGALA_ESC);
+  const K = CAJA_BENGALA; ctx.drawImage(spriteCons(quemada ? 'bengalaQ' : 'bengala', K, px, (g, p) => figuraBengala(g, p, quemada)), K.x, K.y, K.w, K.h);
   ctx.restore();
+  if (k > 0.05) { ctx.scale(BENGALA_ESC, BENGALA_ESC); llamaBengala(ctx, k, b.t, b.fase || 0, true); }   // la llama, siempre hacia arriba
+  ctx.restore();
+}
+// Iconos de los consumibles, del mismo dibujo (Taller › Consumibles y ficha de acción)
+const ICONOS_CONS = {};
+function iconoBaliza() {
+  if (ICONOS_CONS.baliza) return ICONOS_CONS.baliza;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+  const gh = g.createRadialGradient(64, 22, 0, 64, 22, 24); gh.addColorStop(0, 'rgba(200,255,140,.7)'); gh.addColorStop(0.4, 'rgba(170,255,110,.25)'); gh.addColorStop(1, 'rgba(170,255,110,0)'); g.fillStyle = gh; g.fillRect(0, 0, 128, 128);   // la luz encendida
+  g.translate(62, 80); g.scale(62, 62); figuraBaliza(g, 62);
+  return (ICONOS_CONS.baliza = cv.toDataURL());
+}
+function iconoBengala() {
+  if (ICONOS_CONS.bengala) return ICONOS_CONS.bengala;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+  g.translate(52, 64); g.scale(70, 70);
+  g.save(); g.rotate(-0.75); figuraBengala(g, 70, false); g.restore();
+  llamaBengala(g, 1, 0.37, 0.4, false);
+  g.strokeStyle = 'rgba(200,230,240,.7)'; g.lineWidth = 0.02; for (const [x, y, r] of [[0.28, -0.42, 0.04], [0.36, -0.58, 0.03], [0.24, -0.66, 0.025]]) { g.beginPath(); g.arc(x, y, r, 0, 6.283); g.stroke(); }   // burbujas
+  return (ICONOS_CONS.bengala = cv.toDataURL());
 }
 function recogerBaliza(b) {
   const I = inm, B = BAL.balizasCueva;
@@ -27348,7 +27486,7 @@ function actualizarHUD(dt) {
     const g = I.cercano.g, st = grutasG()[g.id] || {}, M = BAL.materiales[g.mat];
     msg = chipAccion(tecla, TR("Recoger {0}", M.n), TR("Gruta sellada · {0} u", g.uMat - (st.q | 0)), { ico: iconoMaterial(g.mat) });
   } else if (I.cercano && I.cercano.tipo === 'pecio') msg = `<b>${tecla}</b>${TR("Saquear tu pecio (inmersión {0})", I.cercano.p.n)}`;
-  else if (I.cercano && I.cercano.tipo === 'balizaCueva') msg = `<b>${tecla}</b>${TR("Recoger la baliza")}`;
+  else if (I.cercano && I.cercano.tipo === 'balizaCueva') msg = chipAccion(tecla, TR("Recoger la baliza"), '', { ico: iconoBaliza() });   // v305: con su icono
   else if (I.cercano && I.cercano.tipo === 'pieza') {
     const P = PIEZA_ID[I.cercano.p.id];
     if (!delante(I.cercano.p)) msg = tecla ? `<b>Q/E</b>${TR("Gira la proa hacia {0}", P.n.toLowerCase())}` : `${TR("Toca para girar hacia {0}", P.n.toLowerCase())}`;
@@ -30335,14 +30473,14 @@ function htmlConsumibles() {
   const B = BAL.balizasCueva, BG = BAL.bengalas;
   const iB = info(`${TR("Luz fija para no perderte en las cuevas. Se colocan dentro de las cuevas con")} <kbd>B</kbd> ${TR("o con el botón Baliza del móvil (fuera de las cuevas ese botón es el pulso), y se recogen con Acción. Llevas hasta {0} por inmersión, {1} kg cada una. Las colocadas se quedan en la fosa entre inmersiones.{2}", B.maxABordo, fmt1(pesoBaliza()), expMontadas().estrobos ? (" " + TR("Llevan el cabezal estroboscópico de Mikel: destellan todas a la vez e iluminan la cueva a su alrededor.")) : '')}`);
   const iG = info(`${TR("Se lanzan con")} <kbd>L</kbd> ${TR("o con el botón Bengala del panel. Caen despacio, se posan en la roca y alumbran {0} m a la redonda durante {1} s. La fauna que caza se va a por ellas: sirven de señuelo para pasar. Llevas hasta {2} por inmersión, {3} kg cada una.", BG.radio, BG.duracion, BG.maxABordo, fmt1(BG.peso))}`);
-  const fila = (titulo, I, corto, tengo, boton) => `<div class="cons-fila"><div class="cons-txt"><b>${titulo}${I.bt}</b><span class="pz-corto">${corto}</span></div>
+  const fila = (titulo, I, corto, tengo, boton, ico) => `<div class="cons-fila"><div class="cons-cab"><img class="cons-ico" src="${ico}" alt="" aria-hidden="true"><div class="cons-txt"><b>${titulo}${I.bt}</b><span class="pz-corto">${corto}</span></div></div>
       <span class="cons-ten num">${tengo}</span>${boton}</div>${I.txt}`;
   return `<section class="placa">
       ${cabPlaca(TR("Consumibles"), '')}
       ${fila(TR("Balizas de marcado"), iB, TR("Luz fija para las cuevas · hasta {0} por inmersión", B.maxABordo), TR("En almacén: {0} · colocadas: {1}", G.balizas, G.balizasColocadas.length),
-        `<button class="boton peq" type="button" data-accion="balizas:5" ${G.creditos >= 5 * precioBaliza() ? '' : 'disabled'}>${TR("Comprar 5 · {0} cr", fmt(5 * precioBaliza()))}</button>`)}
+        `<button class="boton peq" type="button" data-accion="balizas:5" ${G.creditos >= 5 * precioBaliza() ? '' : 'disabled'}>${TR("Comprar 5 · {0} cr", fmt(5 * precioBaliza()))}</button>`, iconoBaliza())}
       ${fila(TR("Bengalas"), iG, TR("Señuelo de luz: alumbra {0} m durante {1} s", BG.radio, BG.duracion), TR("En almacén: {0}", G.bengalas | 0),
-        `<button class="boton peq" type="button" data-accion="bengalas:3" ${G.creditos >= 3 * BG.precio ? '' : 'disabled'}>${TR("Comprar 3 · {0} cr", fmt(3 * BG.precio))}</button>`)}
+        `<button class="boton peq" type="button" data-accion="bengalas:3" ${G.creditos >= 3 * BG.precio ? '' : 'disabled'}>${TR("Comprar 3 · {0} cr", fmt(3 * BG.precio))}</button>`, iconoBengala())}
     </section>`;
 }
 function htmlTaller() {
