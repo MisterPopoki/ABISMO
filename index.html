@@ -2192,7 +2192,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v315</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v316</span></p>
     </div>
   </div>
 
@@ -9480,9 +9480,9 @@ const zoomAcopleMax = () => document.body.classList.contains('tactil') ? 1.15 : 
 // v267: las estaciones y los talleres se pintan SIEMPRE a la escala del acercamiento máximo (y se estampan reducidos
 // cuando la cámara está lejos). Así, al acercarse, el dibujo guardado ya vale y no hay que repintarlo en mitad del
 // acercamiento (antes costaba unos 18 ms en un fotograma, un pequeño tirón).
-function escAcople(E) { return modo === 'inmersion' ? E / (cam.zoom || 1) * zoomAcopleMax() : E; }
-const kAcople = () => modo === 'inmersion' ? (cam.zoom || 1) / zoomAcopleMax() : 1;   // cuánto se reduce al estamparlo
-function pxCacheZoom(T) { return Math.max(4, Math.round(Math.hypot(T.a, T.b) * (modo === 'inmersion' ? zoomAcopleMax() / (cam.zoom || 1) : 1))); }
+function escAcople(E) { return modo === 'inmersion' || modo === 'carga' ? E / (cam.zoom || 1) * zoomAcopleMax() : E; }
+const kAcople = () => modo === 'inmersion' || modo === 'carga' ? (cam.zoom || 1) / zoomAcopleMax() : 1;   // cuánto se reduce al estamparlo
+function pxCacheZoom(T) { return Math.max(4, Math.round(Math.hypot(T.a, T.b) * (modo === 'inmersion' || modo === 'carga' ? zoomAcopleMax() / (cam.zoom || 1) : 1))); }
 function objetivoAcople(s) {
   if (inm.jefe || (inm.camY !== undefined && inm.camY !== null)) return null;
   let mejor = null, md = 1e9;
@@ -10292,6 +10292,7 @@ function dibujarParedes0(sx, sy, E, y0, y1, fondoR) {
   // 2. Teselas visibles, recortadas al fondo de la fosa (debajo puede estar Cocito)
   ctx.save(); ctx.beginPath(); ctx.rect(0, sy(Math.max(0, y0)), W, sy(fondoR) - sy(Math.max(0, y0))); ctx.clip();
   const i0 = Math.max(0, Math.floor(y0 / PARED.TES)), i1 = Math.floor(Math.min(y1, fondoR) / PARED.TES);
+  PARED.vi0 = i0; PARED.vi1 = i1; PARED.vR = R; PARED.vF = fondoR;   // v316: lo que se ve, para la carga
   let falta = null;
   for (const lado of [-1, 1]) for (let i = i0; i <= i1; i++) {
     const T = teselaPared(lado, i, R), a = T ? Math.min(1, (ahora - T.listo) / 250) : 0;
@@ -10307,13 +10308,14 @@ function dibujarParedes0(sx, sy, E, y0, y1, fondoR) {
   // 3. Como mucho una tesela nueva por fotograma: la que falta en pantalla o, si no, la siguiente fuera de ella
   if (!falta) for (const i of [i1 + 1, i0 - 1, i1 + 2]) { if (i < 0 || i * PARED.TES >= fondoR) continue; for (const lado of [-1, 1]) if (!PARED.cache.has(clavePared(lado, i, R))) { falta = [lado, i]; break; } if (falta) break; }
   // v291: primero, los tramos que hay que repintar porque se ha abierto una gruta (la tesela vieja sigue hasta entonces)
-  if (PARED.rehacer && PARED.rehacer.length) { const q = PARED.rehacer.shift(); hornearYGuardar(q[0], q[1], q[2]); return; }
+  if (PARED.rehacer && PARED.rehacer.length) { const q = PARED.rehacer.shift(); CARGA.obra = true; hornearYGuardar(q[0], q[1], q[2]); return; }
   // v289: el contorno tallado de una cueva se calcula en su propio fotograma, antes que las teselas que lo pintan
   if (falta) {
+    CARGA.obra = true;   // v316
     const yA = falta[1] * PARED.TES - 3, yB = yA + PARED.TES + 6, pend = Fosa.cuevas().find(c => !c._talla && c.lado === falta[0] && c.maxY > yA && c.minY < yB);
     if (pend) { avanzarTalla(pend, 4); return; }
     hornearYGuardar(falta[0], falta[1], R);
-  } else { const c = Fosa.cuevas().find(c => !c._talla && c.maxY > y0 - 150 && c.minY < y1 + 150); if (c) avanzarTalla(c, 4); }
+  } else { const c = Fosa.cuevas().find(c => !c._talla && c.maxY > y0 - 150 && c.minY < y1 + 150); if (c) { CARGA.obra = true; avanzarTalla(c, 4); } }
 }
 // v279: la pared lejana (v277) se quitó: a poca profundidad parecía una sombra que se movía.
 
@@ -27806,7 +27808,7 @@ class DialGauge {
     const firma = `${clave}|${Math.round(this.pos * w * 6)}`;   // v253: se redibuja cuando la punta se mueve ~0,3 px (antes, una centésima)
     if (quieta && !parpadea && firma === this.ultimo) return;   // nada ha cambiado: no se dibuja
     this.ultimo = firma;
-    if (clave !== this.claveCara) { this.cara = this.pintarCara(w, d); this.cristal = this.cristal && this.cristal.width === w ? this.cristal : this.pintarCristal(w); this.claveCara = clave; }
+    if (clave !== this.claveCara) { prfEvento('esfera del profundímetro');   /* v316 */ this.cara = this.pintarCara(w, d); this.cristal = this.cristal && this.cristal.width === w ? this.cristal : this.pintarCristal(w); this.claveCara = clave; }
     const c = this.ctx, R = w / 2, a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, w); c.drawImage(this.cara, 0, 0);
     if (this.fundido && this.fundido.img.width === w) { c.globalAlpha = clamp(this.fundido.t / 0.35, 0, 1); c.drawImage(this.fundido.img, 0, 0); c.globalAlpha = 1; }
@@ -28044,6 +28046,7 @@ function avisoMisiones() {
 }
 function actualizarHUD(dt) {
   if (HUD.dial) HUD.dial.paso(dt, inm.t);   // v232: la aguja se mueve cada fotograma (con su inercia)
+  prf('HUD: aguja');   // v316
   relojHUD -= dt; if (relojHUD > 0) return; relojHUD = 1 / 15;
   const I = inm, s = I.sub, A = I.alarmas || {}, eff = profSegEff(I.eq, I.estres);
   const nivel = (v01, bajoEsMalo) => { const x = bajoEsMalo ? v01 : 1 - v01; return x < 0.25 ? 'critico' : x < 0.5 ? 'aviso' : ''; };
@@ -28057,9 +28060,10 @@ function actualizarHUD(dt) {
   HUD.estres.setValor01(I.estres / 100, `${fmt1(I.estres)} %`); HUD.estres.setEstado(I.estres > 60 ? 'critico' : I.estres > 30 ? 'aviso' : '');
   if (s.soplado) { HUD.lastre.setValor01(1, TR("Soplado")); HUD.lastre.setEstado('aviso'); }
   else { HUD.lastre.setValor01(s.lastre, `${Math.round(s.lastre * 100)} %`); HUD.lastre.setEstado(''); }
+  prf('HUD: barras');   // v316
   const d = s.y, rango = escalaProf(d, HUD.dial.rango);   // v233: tres escalas fijas
   const ob = objetivoMision();
-  prf('HUD: paneles');   // v312
+  prf('HUD: encargo');   // v316 (antes, con lo de arriba, «HUD: paneles»)
   HUD.dial.setValor01(d / rango); HUD.dial.setAlarma(d > eff);
   HUD.dial.dibujar(rango, eff / rango, I.t, ob ? { lo: Math.max(0, ob.lo) / rango, hi: Math.min(ob.hi, rango) / rango, dentro: ob.dist === 0 } : null);
   prf('HUD: profundímetro');   // v312
@@ -28815,8 +28819,73 @@ function esTactil() {
   if (o === 'si') return true; if (o === 'no') return false;
   return matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
 }
-function iniciarInmersion() {
-  Sonido.iniciar();
+/* v316 · CARGA ENCUBIERTA (aprobada por el autor el 30-11-2026). Al pulsar «Iniciar inmersión», la base se funde a
+   negro (0,22 s). Con la pantalla en negro el juego ya está en el agua y pinta fotogramas sin avanzar la física, como en
+   la pausa: así prepara lo que necesita la primera imagen (la cueva cercana, la superficie, los dibujos del submarino,
+   las primeras texturas de pared) sin que se vea. Cuando tres fotogramas seguidos salen ligeros (o pasa 1,5 s), se
+   aclara sobre el agua (0,35 s). Antes, esa preparación caía en el primer segundo de la inmersión: en el móvil del
+   autor, ~16 fps y un tirón de 122 ms. Lo que se ve es lo mismo; solo cambia cuándo se prepara.
+   «Carga encubierta» es el nombre del truco: esconder una carga corta dentro de una transición (un ascensor, una
+   puerta, un fundido) en vez de enseñar una pantalla de carga. En Unity: un fundido mientras se precargan los
+   recursos (Addressables) o se activa la escena, con la cámara ya en su sitio. */
+const CARGA = { el: null, fase: null, t0: 0, n: 0, min: 1e9, ligeros: 0, aviso: null, obra: false, extra: false };
+function telonCarga() {   // el telón negro: un div por encima de todo (salvo la placa de «Gira el móvil»)
+  if (!CARGA.el) {
+    const d = CARGA.el = document.createElement('div'); d.setAttribute('aria-hidden', 'true');
+    d.style.cssText = 'position:fixed;inset:0;z-index:9990;background:#03090c;opacity:0;pointer-events:none';
+    document.body.appendChild(d);
+  }
+  return CARGA.el;
+}
+// directo = true: sin fundido ni carga (lo usan las pruebas automáticas)
+function iniciarInmersion(directo) {
+  Sonido.iniciar();   // dentro del toque: el navegador solo deja arrancar el sonido así
+  if (CARGA.fase) return;   // un segundo toque durante el fundido no abre otra inmersión
+  if (directo === true) { entrarEnInmersion(true); return; }
+  const el = telonCarga(); CARGA.fase = 'cubre';
+  el.style.transition = 'opacity .22s ease-in'; el.style.pointerEvents = 'auto';   // el telón ya tapa los toques
+  el.getBoundingClientRect(); el.style.opacity = '1';   // (leer la caja obliga a aplicar la opacidad 0 antes de animar)
+  setTimeout(() => entrarEnInmersion(false), 240);
+}
+// Lo llama el bucle en cada fotograma de la carga, con lo que ha tardado en pintarlo. Se da por terminada cuando en
+// tres fotogramas seguidos no ha hecho falta preparar nada (ni al pintar —CARGA.obra— ni aparte —CARGA.extra—) y además
+// han salido ligeros (lo demás que se prepara la primera vez: sprites, superficie, vetas…). Como mucho, 1,5 s en negro:
+// si un móvil muy lento no ha acabado, lo que falte se prepara en el agua como antes.
+function pasoCarga(ms) {
+  const C = CARGA; C.n++; C.min = Math.min(C.min, ms);
+  C.ligeros = C.n > 2 && !C.obra && !C.extra && ms < Math.max(6, C.min * 1.6) ? C.ligeros + 1 : 0;
+  const total = performance.now() - C.t0;
+  if (C.ligeros >= 3 || total >= 1500) {
+    if (inm) inm._carga = { ms: total, n: C.n };   // para el informe de rendimiento
+    modo = 'inmersion'; C.fase = null;
+    const el = C.el; el.style.transition = 'opacity .35s ease-out'; el.style.opacity = '0'; el.style.pointerEvents = 'none';
+    if (C.aviso) { C.aviso(); C.aviso = null; }
+    return;
+  }
+  // Lo que en el agua se prepara poco a poco, aquí de golpe (para el siguiente fotograma)
+  C.extra = false;
+  { const c = cuevaCerca(inm.sub.x, inm.sub.y, 160); if (c && !c._mapa) { mapaCueva(c); C.extra = true; } }   // el mapa de luz de la cueva cercana
+  { const tam = BAL.spawn.tamChunk, y = inm.sub.y;   // los iconos de material de las vetas cercanas (en el agua, de uno en uno: v312)
+    for (let ci = Math.max(0, Math.floor((y - 150) / tam)); ci <= Math.floor((y + 150) / tam); ci++)
+      for (const n of nodosChunk(ci)) if (!imgsMat.has(n.mat) && BAL.materiales[n.mat] && nodoVivo(n)) { imgMat(n.mat); C.extra = true; } }
+  obraParedCarga(performance.now() + 40);   // y hasta ~40 ms más de pared
+}
+// v316 · En la carga, varias teselas de pared por fotograma (en el agua, como mucho una: v277). Las mismas que pintaría
+// dibujarParedes: las visibles y una fila por encima y dos por debajo, con el borde tallado de su cueva antes.
+function obraParedCarga(hasta) {
+  if (PARED.vR == null) return;
+  for (let i = Math.max(0, PARED.vi0 - 1); i <= PARED.vi1 + 2; i++) {
+    if (i * PARED.TES >= PARED.vF) continue;
+    for (const lado of [-1, 1]) {
+      if (performance.now() > hasta) return;
+      if (PARED.cache.has(clavePared(lado, i, PARED.vR))) continue;
+      const yA = i * PARED.TES - 3, yB = yA + PARED.TES + 6, pend = Fosa.cuevas().find(c => !c._talla && c.lado === lado && c.maxY > yA && c.minY < yB);
+      if (pend) avanzarTalla(pend, 4); else hornearYGuardar(lado, i, PARED.vR);
+      CARGA.extra = true;
+    }
+  }
+}
+function entrarEnInmersion(directo) {
   if (faseTutoBase()) terminarTutoBase(true); else ocultarTutoBase();   // v255: bajar cierra el tutorial de la base
   Voz.callar();   // v257: si Ruth estaba hablando en la base, se corta (ya bajas)
   if (consejoActivo) consejoActivo.cerrar();   // el consejo de la base no baja al agua
@@ -28828,10 +28897,12 @@ function iniciarInmersion() {
   document.getElementById('hud').hidden = false; aplicarHudCompacto();
   document.getElementById('tactil').hidden = !esTactil(); colocarSecundarios();   // v246
   document.getElementById('capa').hidden = true;
-  modo = 'inmersion';
+  modo = directo ? 'inmersion' : 'carga';   // v316: en «carga» se pinta sin física (con el telón en negro)
   requestAnimationFrame(() => { medirArea(); });
   medirArea();
-  toast(inm.usandoBase ? TR("Bajas con el submarino base (todo de serie)") : G.nombreSub ? `${TR("{0}: inmersión iniciada", G.nombreSub)}` : TR("Inmersión iniciada"), inm.usandoBase ? 'mal' : '');
+  const aviso = () => toast(inm.usandoBase ? TR("Bajas con el submarino base (todo de serie)") : G.nombreSub ? `${TR("{0}: inmersión iniciada", G.nombreSub)}` : TR("Inmersión iniciada"), inm.usandoBase ? 'mal' : '');
+  if (directo) { aviso(); return; }
+  Object.assign(CARGA, { fase: 'carga', t0: performance.now(), n: 0, min: 1e9, ligeros: 0, extra: false, aviso });   // el aviso, al aclararse
 }
 function volverABase() {
   if (PISTA.id) terminarPista();   // v256
@@ -29851,6 +29922,7 @@ function informeRendimientoHTML(ultima) {   // ultima: el de la última inmersi�
   const lin = [];
   lin.push(`${fmt(R.n)} fotogramas · ${Math.round(fpsMedia)} fps de media · juego ${f1(R.ms / R.n)} ms por fotograma`);
   lin.push(`tirones de más de 33 ms: ${R.n33} (${R.n33nueva} en zona nueva, ${R.n33 - R.n33nueva} en zona ya vista) · huecos fuera del juego: ${R.nFuera}`);
+  if (R.inm && R.inm._carga) lin.push(`carga al empezar (con la pantalla en negro): ${Math.round(R.inm._carga.ms)} ms · ${R.inm._carga.n} fotogramas`);   // v316
   lin.push(`media (ms por fotograma): ${prfTexto(med(R.v), 9, true) || '—'}`);
   const dentro = prfTexto(med(R.x), 5, true); if (dentro) lin.push(`preparaciones (media): ${dentro}`);
   lin.push('');
@@ -29930,12 +30002,14 @@ function bucleInterno(t) {
   if (modo === 'inmersion' && MQ_GIRAR.matches) alternarPausa();   // v236: móvil girado en plena inmersión
   if (inm && modo !== 'base') vigilarFlotantes(dt);   // v239: franjas fijas
   if (inm && modo !== 'base') {
+    const tCarga = modo === 'carga' ? performance.now() : 0; CARGA.obra = false;   // v316
     actualizarCamara(modo === 'inmersion' ? dt : 0);
     prf('cámara y base');
     render(modo === 'inmersion' ? dt : 0);
     prf('etiquetas');
     actualizarHUD(dt);
     prf('HUD');
+    if (modo === 'carga') pasoCarga(performance.now() - tCarga);   // v316: ¿ya está todo preparado?
   }
   Sonido.actualizar(dt);   // el sonido sigue al estado del juego en todos los modos
 }
