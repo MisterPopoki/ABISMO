@@ -646,6 +646,9 @@ body.tactil #aviso-accion.a-base .ca{display:flex}
 .rendimiento{position:fixed;left:6px;top:6px;z-index:9999;padding:3px 7px;border-radius:4px;background:rgba(4,14,16,.82);border:1px solid #2c4a4f;color:#9fe8d6;font:600 11px/1.3 var(--f-datos);pointer-events:none}
 .rendimiento.mal{color:#ffb38a;border-color:#7a4a30}
 .rendimiento{white-space:pre-line;max-width:calc(100vw - 12px)}
+.inf-rend-tit{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--apagado);margin:12px 0 4px}.inf-rend-tit span{text-transform:none;letter-spacing:0;font-weight:400}
+.inf-rend{margin:0;padding:8px 10px;border-radius:6px;background:rgba(4,14,16,.7);border:1px solid #2c4a4f;color:#9fe8d6;font:600 10.5px/1.45 var(--f-datos);white-space:pre-wrap;word-break:break-word}
+.inf-rend-acc{margin-top:6px;justify-content:flex-start}
 .codigo-partida{width:100%;min-height:120px;margin-top:8px;padding:8px;background:#061013;color:#9fd8cf;border:1px solid var(--linea);border-radius:4px;font:12px/1.4 var(--f-datos);word-break:break-all;resize:vertical}
 .dep-cab{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font-size:13px;color:var(--apagado)}
 .dep-cab>span:first-child{text-transform:uppercase;letter-spacing:.08em;color:var(--laton);font-weight:600}
@@ -2189,7 +2192,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v309</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v310</span></p>
     </div>
   </div>
 
@@ -10532,6 +10535,7 @@ function render(dt) {
   // Interior de la roca: se oscurece en degradado al alejarse de la pared, así las cuevas no se ven
   // desde fuera y su trazado solo se descubre con los focos
   oscuridadRoca(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot);
+  prf('oscuridad: capa');   // v310
   if (roca) {   // dentro de la roca no llega la luz del sol: la oscuridad crece en degradado durante los primeros metros de la boca
     lctx.save(); lctx.clip(roca, 'evenodd');
     for (const c of cuevasVis) {
@@ -10572,6 +10576,7 @@ function render(dt) {
     for (const b of estrobosVisibles) fan(b.x, b.y - BALIZA_LUZ, 0, 1, 0, 6.283, BAL.expedicion.estrobos.radio, 40);
     pvLuz = pvs[0];
   }
+  prf('luz: sombras de cueva');   // v310
   // La luz solo toca agua y los primeros metros de pared: este recorte da el borde suave a lo largo de la roca
   const zonaLuz = zonaIluminable(sx, sy, E, yTop, yBot, cuevasVis);
   // v164: el haz visible es luz que dispersa el agua: no entra en la roca (antes se pintaba también en los 4 m de pared)
@@ -10585,6 +10590,7 @@ function render(dt) {
   // v293: junto a las cuevas la luz se pinta en su propia capa y se recorta con una máscara de visibilidad suave (los tres
   // abanicos, desplazados ±0,8 m, sumados y a poca resolución): la sombra que proyecta un bulto tiene penumbra, que crece
   // con la distancia, en vez de un borde recto. Después esa capa quita oscuridad de una vez. Lejos de las cuevas, como antes.
+  prf('luz: zonas');   // v310
   const capa = pvs ? capaLuzSuave() : lctx;
   if (pvs) { capa.save(); capa.setTransform(RES_LUZ / 2, 0, 0, RES_LUZ / 2, 0, 0); capa.globalCompositeOperation = 'source-over'; capa.clearRect(0, 0, W, H); }
   capa.save(); capa.clip(zonaLuz);
@@ -10631,13 +10637,16 @@ function render(dt) {
     lctx.save(); lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'destination-out'; lctx.imageSmoothingEnabled = true; lctx.drawImage(capa.canvas, 0, 0, luzCv.width, luzCv.height); lctx.restore();
   }
   lctx.restore();
+  prf('luz: focos');   // v310
   // Estaciones levantadas: sus focos fijos alumbran la cornisa. Van fuera del recorte de visibilidad del submarino
   // (si no, junto a una cueva solo se verían dentro de tu propio haz), pero sí dentro de la zona iluminable.
   lctx.save(); lctx.clip(zonaLuz); luzEstaciones(lctx, sx, sy, E, yTop, yBot, I.t); luzFumarolas(lctx, sx, sy, E, yTop, yBot, I.t); luzPdi(lctx, sx, sy, E, yTop, yBot, I.t); luzRescates(lctx, sx, sy, E, yTop, yBot, I.t); luzSOS(lctx, sx, sy, E, yTop, yBot, I.t); luzRed(lctx, sx, sy, E, yTop, yBot, I.t); luzCabo(lctx, sx, sy, E, I.t); luzTalleres(lctx, sx, sy, E, yTop, yBot, I.t); if (I.jefe && I.jefe.J.tipo === 'kraken') luzKraken(lctx, I.jefe, sx, sy, E); lctx.restore();
   { const kC = hondura(cam.y);   // v164: la luz sobre la pared se apaga en degradado hacia dentro de la roca
     if (kC > 0) { lctx.save(); lctx.clip(zonaRoca(sx, sy, E, yTop, yBot), 'evenodd'); lctx.globalCompositeOperation = 'source-over';
       sombraCaraPared(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot, kC, cuevasVis); lctx.restore(); } }
+  prf('luz: estaciones y pared');   // v310
   ctx.imageSmoothingEnabled = true; ctx.drawImage(luzCv, 0, 0, W, H);
+  prf('oscuridad: componer');   // v310
   if (luzOn && FL.rojo) {   // sensor de sigilo: lo que alumbra su haz se ve en rojo (el agua se come el resto del color)
     const L = FL.alcance * E * vis * 1.08, ang = s.derecha ? 0 : Math.PI, rL = FOCO.mitad * E / Math.sin(apF);
     // v303: el tinte crece con la oscuridad del agua (a pleno día la luz roja apenas se distingue: antes oscurecía el
@@ -28696,6 +28705,7 @@ function alternarPausa() {
     modal(`<h2>${TR("Pausa")}</h2>
       <p class="nota">${TR("Profundidad {0} m · {1} de inmersión · carga {2} kg.", fmt(I.sub.y), reloj(I.t), fmt(I.kg))}</p>
       ${encargosEnCursoHTML()}
+      ${modoDev && G.opciones.rendimiento ? informeRendimientoHTML() : ''}
       <div class="acciones"><button class="boton" type="button" data-modal="controles">${TR("Controles")}</button><button class="boton" type="button" data-modal="opciones">${TR("Opciones")}</button><button class="boton" type="button" data-modal="abandonar">${TR("Abandonar inmersión")}</button><button class="boton prim" type="button" data-modal="seguir">${TR("Continuar")}</button></div>`);
   } else if (modo === 'pausa') { modo = 'inmersion'; document.getElementById('capa').hidden = true; }
 }
@@ -28885,6 +28895,12 @@ document.getElementById('capa').addEventListener('click', e => {
   else if (a === 'controles') mostrarControles(true);
   else if (a === 'opciones') mostrarOpciones(true);
   else if (a === 'volverPausa') { modo = 'inmersion'; alternarPausa(); }
+  else if (a === 'copiarInforme') {   // v310: copia el informe de rendimiento (modo desarrollador); si no se puede, lo deja seleccionado
+    const pre = document.querySelector('.inf-rend'), txt = pre ? pre.textContent : '';
+    const ok = () => { b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar informe'; }, 1500); };
+    const sel = () => { if (pre) { const rg = document.createRange(); rg.selectNodeContents(pre); const se = getSelection(); se.removeAllRanges(); se.addRange(rg); } b.textContent = 'Seleccionado: copia con el menú'; };
+    try { navigator.clipboard.writeText(txt).then(ok, sel); } catch (e) { sel(); }
+  }
   else if (a === 'ok') { document.getElementById('capa').hidden = true; if (confirmar.cb) confirmar.cb(); confirmar.cb = null; }
 });
 // Ventana de controles (desde el Muelle o desde la pausa)
@@ -29627,32 +29643,77 @@ const RENDIM = { n: 0, suma: 0, peorVentana: [], t0: 0, el: null, tPrev: 0, tiro
 // apuntan su propio tiempo, sin contar el de otras preparaciones que llamen dentro (tiempo propio). Con el medidor
 // apagado, prf() es una comprobación y las funciones envueltas llaman directamente a la original.
 // En Unity esto lo da el Profiler con sus «ProfilerMarker»; aquí se hace a mano porque el móvil no tiene herramientas.
-const PRF = { on: false, t: 0, v: null, x: null, hijos: 0 };
-function prf(n) { if (!PRF.on) return; const t = performance.now(); PRF.v[n] = (PRF.v[n] || 0) + t - PRF.t; PRF.t = t; }
+const PRF = { on: false, t: 0, v: null, x: null, hijos: 0, sync: false };
+function prf(n) { if (!PRF.on) return; if (PRF.sync) ctx.getImageData(0, 0, 1, 1); const t = performance.now(); PRF.v[n] = (PRF.v[n] || 0) + t - PRF.t; PRF.t = t; }
 function prfEnv(n, fn) {
-  return function (a, b, c, d, e) {
-    if (!PRF.on) return fn(a, b, c, d, e);
+  return function (a, b, c, d, e, f, g, h, i, j) {   // hasta 10 argumentos (abanicoVisible usa 10)
+    if (!PRF.on) return fn(a, b, c, d, e, f, g, h, i, j);
     const t0 = performance.now(), h0 = PRF.hijos; PRF.hijos = 0;
-    try { return fn(a, b, c, d, e); }
+    try { return fn(a, b, c, d, e, f, g, h, i, j); }
     finally { const tot = performance.now() - t0; PRF.x[n] = (PRF.x[n] || 0) + tot - PRF.hijos; PRF.hijos = h0 + tot; }
   };
 }
 iniciarMapa = prfEnv('mapa de cueva', iniciarMapa); avanzarMapa = prfEnv('mapa de cueva', avanzarMapa); mapaCueva = prfEnv('mapa de cueva', mapaCueva);
 avanzarTalla = prfEnv('borde de cueva', avanzarTalla); talladoCueva = prfEnv('borde de cueva', talladoCueva); tallaGruta = prfEnv('borde de gruta', tallaGruta); grutaCueva = prfEnv('gruta', grutaCueva);
 hornearYGuardar = prfEnv('textura de pared', hornearYGuardar);
+abanicoVisible = prfEnv('sombras de cueva', abanicoVisible); mascaraLuzSuave = prfEnv('sombras de cueva', mascaraLuzSuave);
 spriteEstacion = prfEnv('estación', spriteEstacion); precalentarPecios = prfEnv('pecio', precalentarPecios); capaSuperficie = prfEnv('superficie', capaSuperficie);
 nodosChunk = prfEnv('tramo nuevo', nodosChunk); decorChunk = prfEnv('tramo nuevo', decorChunk);
 vetasCueva = prfEnv('vetas de cueva', vetasCueva); nodosCueva = prfEnv('vetas de cueva', nodosCueva); alijosCueva = prfEnv('vetas de cueva', alijosCueva);
 spriteCons = prfEnv('sprite', spriteCons); spriteFormacion = prfEnv('sprite', spriteFormacion); spriteRecol = prfEnv('sprite', spriteRecol); spriteVeta = prfEnv('sprite', spriteVeta);
+// v310 · Informe de la inmersión: medias por tramo, los 5 peores fotogramas y los 3 segundos más lentos, y si los tirones
+// caen en zona nueva (bajando por donde aún no habías pasado en esta inmersión) o en zona ya vista. Así se distingue lo que
+// se prepara la primera vez (texturas, mapas, sprites) de lo que cuesta siempre.
+function informeNuevo() { return { inm, n: 0, ms: 0, hueco: 0, nh: 0, v: {}, x: {}, tir: [], seg: null, lentos: [], n33: 0, n33nueva: 0, nFuera: 0, yMax: -1e9 }; }
+function acumularInforme(t, ms, hueco, contarHueco) {
+  let R = RENDIM.inf; if (!R || R.inm !== inm) R = RENDIM.inf = informeNuevo();
+  const y = inm.sub.y, nueva = y > R.yMax - 4; if (y > R.yMax) R.yMax = y;
+  R.n++; R.ms += ms; if (contarHueco) { R.hueco += hueco; R.nh++; if (hueco > 50 && ms < 25) R.nFuera++; }
+  for (const k in PRF.v) R.v[k] = (R.v[k] || 0) + PRF.v[k];
+  for (const k in PRF.x) R.x[k] = (R.x[k] || 0) + PRF.x[k];
+  if (ms > 33) { R.n33++; if (nueva) R.n33nueva++; }
+  if (R.tir.length < 5 || ms > R.tir[R.tir.length - 1].ms) {
+    R.tir.push({ ms, hueco: contarHueco ? hueco : 0, y, nueva, v: PRF.v, x: PRF.x }); R.tir.sort((a, b) => b.ms - a.ms); if (R.tir.length > 5) R.tir.pop();
+  }
+  // ventanas de 1 s: se guardan las 3 más lentas (menos fotogramas por segundo), con su media por tramo
+  let S = R.seg; if (!S) S = R.seg = { t0: t, n: 0, ms: 0, v: {}, y };
+  S.n++; S.ms += ms; for (const k in PRF.v) S.v[k] = (S.v[k] || 0) + PRF.v[k];
+  if (t - S.t0 >= 1000) {
+    const fps = S.n * 1000 / (t - S.t0);
+    if (R.lentos.length < 3 || fps < R.lentos[R.lentos.length - 1].fps) {
+      R.lentos.push({ fps, ms: S.ms / S.n, y: S.y, v: S.v, n: S.n }); R.lentos.sort((a, b) => a.fps - b.fps); if (R.lentos.length > 3) R.lentos.pop();
+    }
+    R.seg = null;
+  }
+}
+function informeRendimientoHTML() {
+  const R = RENDIM.inf; if (!R || R.inm !== inm || !R.n) return '';
+  const f1 = v => v.toFixed(1).replace('.', ','), med = o => { const r = {}; for (const k in o) r[k] = o[k] / R.n; return r; };
+  const fpsMedia = R.nh ? 1000 / (R.hueco / R.nh) : 0;
+  const lin = [];
+  lin.push(`${fmt(R.n)} fotogramas · ${Math.round(fpsMedia)} fps de media · juego ${f1(R.ms / R.n)} ms por fotograma`);
+  lin.push(`tirones de más de 33 ms: ${R.n33} (${R.n33nueva} en zona nueva, ${R.n33 - R.n33nueva} en zona ya vista) · huecos fuera del juego: ${R.nFuera}`);
+  lin.push(`media: ${prfTexto(med(R.v), 7) || '—'}`);
+  const dentro = prfTexto(med(R.x), 4); if (dentro) lin.push(`preparaciones (media): ${dentro}`);
+  lin.push('');
+  lin.push('PEORES FOTOGRAMAS');
+  for (const T of R.tir) { const d = prfTexto(T.x, 3); lin.push(`${Math.round(T.ms)} ms a ${fmt(T.y)} m (${T.nueva ? 'zona nueva' : 'ya vista'}${T.hueco ? ` · hueco ${Math.round(T.hueco)}` : ''}): ${prfTexto(T.v, 4) || '—'}${d ? ` | de ello: ${d}` : ''}`); }
+  lin.push('');
+  lin.push('SEGUNDOS MÁS LENTOS');
+  for (const L of R.lentos) { const m = {}; for (const k in L.v) m[k] = L.v[k] / L.n; lin.push(`${Math.round(L.fps)} fps a ${fmt(L.y)} m · juego ${f1(L.ms)} ms: ${prfTexto(m, 4) || '—'}`); }
+  return `<h3 class="inf-rend-tit">Rendimiento de esta inmersión <span>(modo desarrollador)</span></h3><pre class="inf-rend">${escapar(lin.join('\n'))}</pre><div class="acciones inf-rend-acc"><button class="boton" type="button" data-modal="copiarInforme">Copiar informe</button></div>`;
+}
 function prfTexto(o, max) {   // «luces 52 · paredes 9» con los tramos de más de 1 ms, de mayor a menor
   if (!o) return '';
   return Object.keys(o).filter(k => o[k] >= 1).sort((a, b) => o[b] - o[a]).slice(0, max).map(k => `${k} ${Math.round(o[k])}`).join(' · ');
 }
 function medirRendimiento(t, ms) {
-  if (!G || !modoDev || !G.opciones.rendimiento) { if (RENDIM.el) RENDIM.el.hidden = true; return; }
+  if (!G || !modoDev || !G.opciones.rendimiento) { if (RENDIM.el) RENDIM.el.hidden = true; RENDIM.modoPrev = null; return; }
   if (!RENDIM.el) { RENDIM.el = document.createElement('div'); RENDIM.el.className = 'rendimiento'; document.body.appendChild(RENDIM.el); RENDIM.t0 = t; }
   const hueco = RENDIM.tPrev ? t - RENDIM.tPrev : 0; RENDIM.tPrev = t;   // v309: tiempo real entre fotogramas (incluye lo que no es el juego)
   RENDIM.n++; RENDIM.suma += ms; RENDIM.peorVentana.push([t, ms, hueco]);
+  if (modo === 'inmersion' && PRF.v && inm) acumularInforme(t, ms, hueco, RENDIM.modoPrev === 'inmersion');   // v310
+  RENDIM.modoPrev = modo;
   // v309: el último tirón (> 33 ms de juego) se queda 12 s en pantalla con su desglose, para que dé tiempo a la captura
   if (ms > 33 && PRF.v) { const I0 = modo === 'inmersion' ? inm : null; RENDIM.tiron = { t, ms, v: PRF.v, x: PRF.x, y: I0 ? I0.sub.y : null }; }
   while (RENDIM.peorVentana.length && t - RENDIM.peorVentana[0][0] > 2000) RENDIM.peorVentana.shift();
