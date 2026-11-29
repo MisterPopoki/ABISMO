@@ -2192,7 +2192,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v312</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v313</span></p>
     </div>
   </div>
 
@@ -2921,8 +2921,8 @@ const BAL_DEFECTO = {
     { id: 'anthias', n: TR("Cardumen de anthias"), desde: 5, hasta: 60, porChunk: 2.5, grupo: [8, 14], conducta: 'huidizo', cardumen: true, tam: 0.85, alto: 0.26, velPatrulla: 2, velPersecucion: 6.5, deteccion: 7, danio: 0, enfriamiento: 0, color: '#ef6a4a', aleta: '#f6b3d2' },
     { id: 'castanuelas', n: TR("Castañuelas azules"), desde: 3, hasta: 30, porChunk: 3, grupo: [6, 12], conducta: 'huidizo', cardumen: true, tam: 0.8, alto: 0.28, velPatrulla: 1.6, velPersecucion: 6, deteccion: 6, danio: 0, enfriamiento: 0, color: '#3f8fe0', aleta: '#9fd2ff' },
     { id: 'tortuga', n: TR("Tortuga marina"), desde: 5, hasta: 150, porChunk: 0.8, grupo: [1, 1], conducta: 'decorativo', tam: 2.4, velPatrulla: 1.2, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 25, color: '#7d8a4f', aleta: '#5f6b3a' },
-    { id: 'medusa', n: TR("Medusa luna"), desde: 10, hasta: 250, porChunk: 1.2, grupo: [1, 3], conducta: 'decorativo', tam: 2.2, velPatrulla: 0.4, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 5, color: 'rgba(225,215,240,.45)', aleta: 'rgba(240,190,220,.55)' },
-    { id: 'atolla', n: TR("Medusa corona (Atolla)"), desde: 600, hasta: 4000, porChunk: 0.5, grupo: [1, 1], conducta: 'decorativo', tam: 2.2, velPatrulla: 0.35, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 5, color: 'rgba(170,30,40,.75)', aleta: 'rgba(120,20,30,.6)', brillo: '#5fb8ff' },
+    { id: 'medusa', n: TR("Medusa luna"), desde: 10, hasta: 250, porChunk: 1.2, grupo: [1, 3], conducta: 'decorativo', medusa: true, tam: 2.2, velPatrulla: 0.4, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 5, color: 'rgba(225,215,240,.45)', aleta: 'rgba(240,190,220,.55)' },
+    { id: 'atolla', n: TR("Medusa corona (Atolla)"), desde: 600, hasta: 4000, porChunk: 0.5, grupo: [1, 1], conducta: 'decorativo', medusa: true, tam: 2.2, velPatrulla: 0.35, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 5, color: 'rgba(170,30,40,.75)', aleta: 'rgba(120,20,30,.6)', brillo: '#5fb8ff' },
     { id: 'gambas', n: TR("Gambas rojas abisales"), desde: 1000, hasta: 6000, porChunk: 0.6, grupo: [5, 8], conducta: 'huidizo', cardumen: true, tam: 0.75, alto: 0.2, velPatrulla: 1.2, velPersecucion: 5, deteccion: 6, danio: 0, enfriamiento: 0, color: '#c8322b', aleta: '#e8735e' },
     // Pulpo común (Octopus vulgaris): vive pegado a la roca hasta unos 150-200 m y se camufla con ella; si te acercas,
     // suelta tinta y sale disparado a chorro (con el manto por delante y los brazos detrás) y se vuelve a posar más lejos.
@@ -2959,7 +2959,7 @@ const BAL_DEFECTO = {
     // Pez caracol (Pseudoliparis): gelatinoso, rosado y medio transparente, con forma de renacuajo
     // v160: el último pez de la novela (cap. 16): un pez caracol pequeño y tranquilo, el más hondo; por debajo de ~8.400 m ya no hay peces
     // v297: medusa hadal (traquimedusa; Pectis cf. profundicola se vio a 10.063 m en la fosa de Filipinas)
-    { id: 'medusaHadal', n: TR("Medusa hadal"), desde: 8400, hasta: 10700, porChunk: 0.35, grupo: [1, 2], conducta: 'decorativo', tam: 2.3, velPatrulla: 0.18, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 4, color: 'rgba(214,232,240,.2)', aleta: 'rgba(225,238,244,.4)' },
+    { id: 'medusaHadal', n: TR("Medusa hadal"), desde: 8400, hasta: 10700, porChunk: 0.35, grupo: [1, 2], conducta: 'decorativo', medusa: true, tam: 2.3, velPatrulla: 0.18, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 4, color: 'rgba(214,232,240,.2)', aleta: 'rgba(225,238,244,.4)' },
     { id: 'ultimoPez', n: TR("Pez caracol hadal"), desde: 7600, hasta: 8400, porChunk: 0.6, grupo: [1, 1], conducta: 'decorativo', tam: 1.1, velPatrulla: 0.5, velPersecucion: 0, deteccion: 0, danio: 0, enfriamiento: 0, radio: 6, color: '#efd2d6', aleta: 'rgba(245,220,225,.4)', ojos: '#d7aab2' },
     { id: 'caracol', n: TR("Pez caracol"), desde: 6000, hasta: 7500, porChunk: 0.35, grupo: [1, 2], conducta: 'territorial', tam: 3, velPatrulla: 2, velPersecucion: 10, deteccion: 12, danio: 38, enfriamiento: 6, radioTerritorio: 35, color: '#e7c3c9', aleta: 'rgba(240,210,215,.35)', ojos: '#c99aa4', ojoPos: [0.37, -0.05] },
     { id: 'anfipodos', n: TR("Enjambre de anfípodos"), desde: 7500, hasta: 11000, porChunk: 0.35, grupo: [4, 6], conducta: 'agresivo', tam: 1.4, velPatrulla: 2.5, velPersecucion: 8, deteccion: 11, danio: 8, enfriamiento: 4, color: '#d8c9b4', ojos: '#ffe9c4' }
@@ -5224,11 +5224,19 @@ function generarFaunaChunk(ci) {
       let ax = lerp(Fosa.izq(ay), Fosa.der(ay), 0.25 + rng() * 0.5);
       if (e.pulpo) ax = rng() < 0.5 ? Fosa.izq(ay) + 1.3 : Fosa.der(ay) - 1.3;   // pegado a la roca
       const tam = e.grupo[0] + Math.floor(rng() * (e.grupo[1] - e.grupo[0] + 1)), gfase = rng() * 6.28;
-      for (let k = 0; k < tam; k++) I.fauna.push({ e, x: ax + (rng() - 0.5) * 8, y: ay + (rng() - 0.5) * 5, ancla: { x: ax, y: ay }, vx: 0, vy: 0,
+      for (let k = 0; k < tam; k++) { const am = e.medusa ? anclaMedusa(e, ax, ay, k, tam) : null;   // v313: cada medusa empieza ya en su sitio
+        I.fauna.push({ e, x: (am ? am.x : ax) + (rng() - 0.5) * (am ? 1.2 : 8), y: (am ? am.y : ay) + (rng() - 0.5) * (am ? 1 : 5), ancla: am || { x: ax, y: ay }, vx: 0, vy: 0,
         estado: 'patrulla', cd: 0, fase: rng() * 6.28, ang: rng() * 6.28, dir: 1,
-        gfase, off: { x: (rng() - 0.5) * tam * 0.9, y: (rng() - 0.5) * tam * 0.4 } });   // sitio de cada pez dentro del cardumen
+        gfase, off: { x: (rng() - 0.5) * tam * 0.9, y: (rng() - 0.5) * tam * 0.4 } }); }   // sitio de cada pez dentro del cardumen
     }
   }
+}
+// v313: sitio propio de cada medusa de un grupo: en fila, separadas ~2,6 veces su tamaño, a alturas algo distintas y
+// siempre dentro de la fosa (a 3 m de la pared como poco). Determinista (sin azar nuevo).
+function anclaMedusa(e, ax, ay, k, tam) {
+  const sep = e.tam * 2.6, y = ay + (((k * 0.618) % 1) - 0.5) * e.tam * 1.6;
+  const x = clamp(ax + (k - (tam - 1) / 2) * sep, Fosa.izq(y) + 3, Fosa.der(y) - 3);
+  return { x, y };
 }
 /* ---- Sonar de proximidad ----
    Como un sonar real: emite un pulso, la onda se expande y lo que toca devuelve un eco. Aquí se lanzan
@@ -5474,6 +5482,8 @@ function actualizarFauna(dt) {
       if (e.cardumen) {   // todo el grupo sigue el mismo círculo (fase común) y cada pez mantiene su hueco
         const a = I.t * 0.12 + c.gfase;
         tx = c.ancla.x + Math.cos(a) * R + c.off.x; ty = c.ancla.y + Math.sin(a * 1.3) * R * 0.3 + c.off.y;
+      } else if (e.medusa) {   // v313: se mece despacio alrededor de su sitio, al ritmo al que nada (no persigue un punto que se le escapa)
+        const Rm = 1.2; c.ang += dt * e.velPatrulla * 0.7 / Rm; tx = c.ancla.x + Math.cos(c.ang) * Rm; ty = c.ancla.y + Math.sin(c.ang * 1.7) * Rm * 0.5;
       } else { c.ang += dt * 0.25 * (12 / R); tx = c.ancla.x + Math.cos(c.ang) * R; ty = c.ancla.y + Math.sin(c.ang * 1.7) * R / 3; }
       v = e.velPatrulla;
     };
@@ -26091,6 +26101,142 @@ function luzFauna(c, brillo, sx, sy, E, t) {
   if (e.senueloPos) { const p = e.senueloPos; brillo(...at(p[0], p[1]), 3.2 * E, col, 0.5 + 0.25 * Math.sin(t * 3)); }
   else if (e.conducta === 'emboscada') brillo(sx(c.x + d * T * 0.9), sy(c.y - T * 0.7), 3.2 * E, col, 0.5 + 0.25 * Math.sin(t * 3));
 }
+// v313 · Medusas a otro nivel (pedido del autor: «visualmente las podemos mejorar»).
+// La campana de cada especie se pinta una vez en un sprite (CACHE_MEDUSA) a la escala del acercamiento máximo y el
+// latido se hace escalando ese sprite (más ancha y baja al expandirse, más estrecha y alta al contraerse), anclado en el
+// borde. Lo que se mueve de verdad (flequillo de tentáculos, brazos orales, el tentáculo largo de la Atolla) se dibuja
+// en vivo con pocas líneas. En Unity: sprite de la campana con su animación de escala y tentáculos con LineRenderer.
+const CACHE_MEDUSA = new Map();
+const CAJA_MEDUSA = { medusa: { x: -0.56, y: -0.44, w: 1.12, h: 0.5 }, atolla: { x: -0.56, y: -0.42, w: 1.12, h: 0.5 } };   // en unidades de T (tamaño)
+function spriteMedusa(id, T, px) {
+  const k = id + '|' + T + '|' + px; let spr = CACHE_MEDUSA.get(k);
+  if (!spr) {
+    if (CACHE_MEDUSA.size > 12) CACHE_MEDUSA.clear();
+    const K = CAJA_MEDUSA[id]; spr = document.createElement('canvas'); spr.width = Math.ceil(K.w * T * px); spr.height = Math.ceil(K.h * T * px);
+    const g = spr.getContext('2d'); g.scale(px, px); g.translate(-K.x * T, -K.y * T); g.lineCap = 'round'; g.lineJoin = 'round';
+    (id === 'medusa' ? campanaMedusaLuna : campanaAtolla)(g, T); CACHE_MEDUSA.set(k, spr);
+  }
+  return spr;
+}
+// Medusa luna (Aurelia aurita): campana translúcida y lechosa, con la cavidad de debajo algo más oscura, los canales
+// radiales finos, las cuatro gónadas en herradura (rosa violáceo: lo que la identifica) y ocho órganos sensoriales en el
+// borde. Vista de perfil: las dos gónadas de los lados se ven de canto.
+function campanaMedusaLuna(g, T) {
+  const w = 0.5 * T, h = 0.34 * T, T6 = 6.283;
+  const campana = new Path2D(); campana.moveTo(-w, 0);
+  campana.bezierCurveTo(-w * 1.02, -h * 0.62, -w * 0.62, -h * 1.02, 0, -h); campana.bezierCurveTo(w * 0.62, -h * 1.02, w * 1.02, -h * 0.62, w, 0);
+  campana.quadraticCurveTo(0, -h * 0.22, -w, 0); campana.closePath();
+  const gc = g.createRadialGradient(-w * 0.15, -h * 0.75, 0, 0, -h * 0.4, w * 1.1);
+  gc.addColorStop(0, 'rgba(244,247,255,.5)'); gc.addColorStop(0.55, 'rgba(210,224,248,.3)'); gc.addColorStop(1, 'rgba(176,198,236,.2)');
+  g.fillStyle = gc; g.fill(campana);
+  g.save(); g.clip(campana);
+  // cavidad de debajo (subumbrela), algo más oscura y azulada
+  g.fillStyle = 'rgba(120,150,205,.14)'; g.beginPath(); g.ellipse(0, 0, w * 0.84, h * 0.6, 0, Math.PI, 0); g.fill();
+  // canales radiales
+  g.strokeStyle = 'rgba(236,226,250,.3)'; g.lineWidth = 0.008 * T;
+  for (let i = -3; i <= 3; i++) { const x = i / 3.3 * w; g.beginPath(); g.moveTo(x * 0.12, -h * 0.66); g.quadraticCurveTo(x * 0.6, -h * 0.55 + Math.abs(i) * h * 0.06, x, -h * 0.02); g.stroke(); }
+  // gónadas: cuatro herraduras en cruz alrededor del centro, vistas un poco desde arriba; las de atrás se ven más tenues
+  // (a través de la campana) y todas abren hacia el centro
+  for (const [ang, atras] of [[-2.36, 1], [-0.79, 1], [2.36, 0], [0.79, 0]]) {
+    const cx = Math.cos(ang) * w * 0.25, cy = -h * 0.5 + Math.sin(ang) * h * 0.13, r = w * (atras ? 0.11 : 0.13), ry = r * 0.58;
+    const abre = Math.atan2(-Math.sin(ang) * 0.47, -Math.cos(ang));   // hacia el centro
+    g.save(); g.translate(cx, cy); g.scale(1, ry / r);
+    g.strokeStyle = atras ? 'rgba(222,130,190,.42)' : 'rgba(226,112,178,.82)'; g.lineWidth = r * 0.5;
+    g.beginPath(); g.arc(0, 0, r * 0.72, abre + 0.4, abre + 6.283 - 0.4); g.stroke();
+    if (!atras) { g.strokeStyle = 'rgba(255,212,236,.5)'; g.lineWidth = r * 0.14; g.beginPath(); g.arc(0, 0, r * 0.88, abre + 1.6, abre + 4.0); g.stroke(); }
+    g.restore();
+  }
+  // estómago central, apenas
+  g.fillStyle = 'rgba(232,200,235,.22)'; g.beginPath(); g.ellipse(0, -h * 0.34, w * 0.16, h * 0.12, 0, 0, T6); g.fill();
+  // brillo de la luz en la parte de arriba
+  const gb = g.createLinearGradient(-w * 0.6, -h, -w * 0.1, -h * 0.4); gb.addColorStop(0, 'rgba(255,255,255,.42)'); gb.addColorStop(1, 'rgba(255,255,255,0)');
+  g.strokeStyle = gb; g.lineWidth = 0.05 * T; g.beginPath(); g.ellipse(0, -h * 0.05, w * 0.86, h * 0.86, 0, Math.PI * 1.08, Math.PI * 1.5); g.stroke();
+  g.restore();
+  // contorno fino y el borde con sus órganos sensoriales
+  g.strokeStyle = 'rgba(240,246,255,.5)'; g.lineWidth = 0.014 * T; g.stroke(campana);
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 0.012 * T; g.beginPath(); g.moveTo(-w, 0); g.quadraticCurveTo(0, -h * 0.22, w, 0); g.stroke();
+  g.fillStyle = 'rgba(255,232,190,.8)'; for (const x of [-0.98, -0.62, -0.22, 0.22, 0.62, 0.98]) { g.beginPath(); g.arc(x * w, -Math.abs(x) * 0 - (1 - x * x) * h * 0.11, 0.011 * T, 0, T6); g.fill(); }
+}
+// Medusa corona (Atolla wyvillei): disco central abombado, el surco coronal que la rodea, un anillo de pedalias gruesas
+// (como los dientes de una corona) y el borde festoneado. Granate, con el estómago más oscuro. El anillo azul que destella
+// (su alarma luminosa) ya se pinta aparte, en la pasada de brillos, y no cambia.
+function campanaAtolla(g, T) {
+  const w = 0.5 * T, h = 0.3 * T, T6 = 6.283, ys = -h * 0.42;   // ys: altura del surco coronal
+  const exterior = new Path2D(); exterior.moveTo(-w, 0);
+  exterior.bezierCurveTo(-w * 1.02, -h * 0.4, -w * 0.8, ys - h * 0.08, -w * 0.56, ys); exterior.lineTo(w * 0.56, ys);
+  exterior.bezierCurveTo(w * 0.8, ys - h * 0.08, w * 1.02, -h * 0.4, w, 0); exterior.closePath();
+  const ga = g.createLinearGradient(0, ys, 0, 0); ga.addColorStop(0, 'rgba(132,16,34,.9)'); ga.addColorStop(1, 'rgba(84,8,22,.88)');
+  g.fillStyle = ga; g.fill(exterior);
+  // pedalias: segmentos con su volumen (claro a un lado, sombra en la junta)
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const a0 = i / N, a1 = (i + 1) / N, x0 = lerp(-w * 0.98, w * 0.98, a0), x1 = lerp(-w * 0.98, w * 0.98, a1), t0 = lerp(-w * 0.56, w * 0.56, a0), t1 = lerp(-w * 0.56, w * 0.56, a1);
+    const gp = g.createLinearGradient(x0, 0, x1, 0); gp.addColorStop(0, 'rgba(255,140,150,.16)'); gp.addColorStop(0.5, 'rgba(255,140,150,0)'); gp.addColorStop(1, 'rgba(30,0,6,.3)');
+    g.fillStyle = gp; g.beginPath(); g.moveTo(t0, ys + h * 0.04); g.lineTo(t1, ys + h * 0.04); g.lineTo(x1, -h * 0.04); g.lineTo(x0, -h * 0.04); g.closePath(); g.fill();
+  }
+  g.strokeStyle = 'rgba(40,0,8,.45)'; g.lineWidth = 0.01 * T;
+  for (let i = 1; i < N; i++) { const a = i / N; g.beginPath(); g.moveTo(lerp(-w * 0.56, w * 0.56, a), ys + h * 0.04); g.lineTo(lerp(-w * 0.98, w * 0.98, a), -h * 0.03); g.stroke(); }
+  // borde festoneado (lóbulos marginales)
+  g.fillStyle = 'rgba(126,16,32,.92)';
+  for (let i = 0; i < 16; i++) { const x = lerp(-w * 0.97, w * 0.97, (i + 0.5) / 16); g.beginPath(); g.ellipse(x, -h * 0.01, w * 0.058, h * 0.1, 0, 0, Math.PI); g.fill(); }
+  // disco central abombado, con el estómago oscuro dentro
+  const disco = new Path2D(); disco.moveTo(-w * 0.58, ys); disco.bezierCurveTo(-w * 0.58, ys - h * 0.4, -w * 0.3, ys - h * 0.56, 0, ys - h * 0.56);
+  disco.bezierCurveTo(w * 0.3, ys - h * 0.56, w * 0.58, ys - h * 0.4, w * 0.58, ys); disco.closePath();
+  const gd = g.createRadialGradient(-w * 0.15, ys - h * 0.55, 0, 0, ys - h * 0.2, w * 0.6); gd.addColorStop(0, 'rgba(178,40,58,.94)'); gd.addColorStop(0.6, 'rgba(112,12,30,.94)'); gd.addColorStop(1, 'rgba(70,6,18,.94)');
+  g.fillStyle = gd; g.fill(disco);
+  g.save(); g.clip(disco);
+  g.fillStyle = 'rgba(40,0,14,.5)'; g.beginPath(); g.ellipse(0, ys - h * 0.06, w * 0.34, h * 0.26, 0, 0, T6); g.fill();   // estómago
+  g.fillStyle = 'rgba(255,170,180,.2)'; g.beginPath(); g.ellipse(-w * 0.22, ys - h * 0.4, w * 0.18, h * 0.07, -0.2, 0, T6); g.fill();   // brillo
+  g.restore();
+  // surco coronal: la junta, oscura con un filo claro encima
+  g.strokeStyle = 'rgba(30,0,8,.75)'; g.lineWidth = 0.022 * T; g.beginPath(); g.moveTo(-w * 0.58, ys); g.lineTo(w * 0.58, ys); g.stroke();
+  g.strokeStyle = 'rgba(255,150,160,.3)'; g.lineWidth = 0.008 * T; g.beginPath(); g.moveTo(-w * 0.55, ys - h * 0.05); g.lineTo(w * 0.55, ys - h * 0.05); g.stroke();
+  g.strokeStyle = 'rgba(255,120,135,.35)'; g.lineWidth = 0.01 * T; g.stroke(exterior);
+}
+// En vivo: latido de la campana (escala del sprite), flequillo y brazos orales (luna) o tentáculos y el largo (Atolla)
+function dibujarMedusa(c, T) {
+  const e = c.e, luna = e.id === 'medusa', ph = c.fase * 1.6, pulso = 1 + 0.12 * Math.sin(ph), K = CAJA_MEDUSA[e.id];
+  const px = pxCacheZoom(ctx.getTransform()), spr = spriteMedusa(e.id, T, px);
+  const w = 0.5 * T * pulso, f = c.fase, sem = c.sem || (c.sem = 1 + Math.random() * 5);
+  // los tentáculos van por detrás de la campana
+  ctx.lineCap = 'round';
+  if (luna) {
+    // brazos orales: cuatro cintas con volantes que cuelgan del centro y ondulan despacio
+    for (let i = 0; i < 4; i++) {
+      const bx = (-0.09 + 0.06 * i) * T, L = (0.6 + 0.12 * Math.sin(sem * 3 + i * 2.1)) * T, n = 9, izq = [], der = [];
+      for (let k = 0; k <= n; k++) {
+        const q = k / n, y = -0.04 * T + q * L, x = bx + Math.sin(f * 0.7 + q * 2.6 + i * 1.3) * 0.06 * T * q, a = (0.045 - 0.032 * q) * T;
+        const vol = 1 + 0.45 * Math.sin(q * 19 + i * 2 + f * 1.3);   // los volantes del borde
+        izq.push(x - a * vol, y); der.push(x + a * (2 - vol), y);
+      }
+      ctx.beginPath(); ctx.moveTo(izq[0], izq[1]); for (let k = 2; k < izq.length; k += 2) ctx.lineTo(izq[k], izq[k + 1]);
+      for (let k = der.length - 2; k >= 0; k -= 2) ctx.lineTo(der[k], der[k + 1]); ctx.closePath();
+      ctx.fillStyle = 'rgba(234,190,226,.34)'; ctx.fill(); ctx.strokeStyle = 'rgba(248,214,240,.4)'; ctx.lineWidth = 0.008 * T; ctx.stroke();
+    }
+    // flequillo: muchos tentáculos cortos y finos en el borde
+    ctx.strokeStyle = 'rgba(232,238,255,.42)'; ctx.lineWidth = 0.007 * T; ctx.beginPath();
+    for (let i = 0; i < 28; i++) {
+      const q = i / 27, x = (q * 2 - 1) * w * 0.98, y = -(1 - (q * 2 - 1) ** 2) * T * 0.34 * 0.11 / pulso, L = (0.13 + 0.07 * Math.sin(i * 2.7 + sem)) * T;
+      ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.sin(f + i * 0.6) * 0.03 * T, y + L * 0.5, x + Math.sin(f * 0.8 + i) * 0.05 * T, y + L);
+    }
+    ctx.stroke();
+  } else {
+    // Atolla: corona de tentáculos cortos y rígidos, y uno larguísimo que arrastra (el «hipertrofiado»)
+    ctx.strokeStyle = 'rgba(150,26,44,.6)'; ctx.lineWidth = 0.012 * T; ctx.beginPath();
+    for (let i = 0; i < 18; i++) {
+      const q = i / 17, x = (q * 2 - 1) * w * 0.96, L = (0.2 + 0.06 * Math.sin(i * 1.9 + sem)) * T, ab = (q * 2 - 1) * 0.25;
+      ctx.moveTo(x, -0.01 * T); ctx.quadraticCurveTo(x + ab * L * 0.6, L * 0.5, x + ab * L + Math.sin(f + i) * 0.02 * T, L);
+    }
+    ctx.stroke();
+    const x0 = w * 0.7, L = 1.7 * T; ctx.strokeStyle = 'rgba(214,70,92,.55)'; ctx.lineWidth = 0.014 * T; ctx.beginPath(); ctx.moveTo(x0, 0);
+    for (let k = 1; k <= 14; k++) { const q = k / 14; ctx.lineTo(x0 + q * 0.25 * T + Math.sin(f * 0.6 + q * 5) * 0.12 * T * q, q * L); }
+    ctx.stroke();
+  }
+  // la campana, con su latido (anclada en el borde)
+  ctx.save(); ctx.scale(pulso, 1 / pulso);
+  ctx.drawImage(spr, K.x * T, K.y * T, K.w * T, K.h * T);
+  ctx.restore();
+}
 function dibujarCriatura(c, sx, sy, E) {
   const e = c.e, T = e.tam;
   ctx.save(); ctx.translate(sx(c.x), sy(c.y)); ctx.scale(E * c.dir, E);
@@ -26220,16 +26366,7 @@ function dibujarCriatura(c, sx, sy, E) {
     ctx.beginPath(); ctx.moveTo(-T * 0.42, 0); ctx.lineTo(-T * 0.58, -ry * 2 + ond * 0.3); ctx.lineTo(-T * 0.52, ond * 0.2); ctx.lineTo(-T * 0.58, ry * 2 + ond * 0.3); ctx.closePath(); ctx.fill();   // cola ahorquillada
     ctx.fillStyle = '#10181c'; ctx.beginPath(); ctx.arc(T * 0.36, -ry * 0.2, T * 0.016, 0, 6.283); ctx.fill();
   } else if (e.id === 'medusa' || e.id === 'atolla') {
-    // campana que late (se contrae y se expande) y tentáculos ondulando
-    const pulso = 1 + 0.14 * Math.sin(c.fase * 1.6), w = T * 0.5 * pulso, h = T * 0.38 / pulso;
-    ctx.fillStyle = e.color; ctx.beginPath(); ctx.ellipse(0, 0, w, h, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = e.aleta; ctx.lineWidth = 0.05;
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath(); ctx.moveTo(i * w * 0.35, 0);
-      for (let k = 1; k <= 6; k++) ctx.lineTo(i * w * 0.35 + Math.sin(c.fase + k * 0.9 + i) * 0.12 * T, k * T * 0.18);
-      ctx.stroke();
-    }
-    if (e.id === 'atolla') { ctx.strokeStyle = 'rgba(255,120,120,.5)'; ctx.lineWidth = 0.08; ctx.beginPath(); ctx.ellipse(0, -h * 0.35, w * 0.7, h * 0.25, 0, 0, 6.283); ctx.stroke(); }
+    dibujarMedusa(c, T);   // v313: campana en sprite con su latido, tentáculos y brazos en vivo
   } else if (e.id === 'tortuga') {
     const remo = Math.sin(c.fase * 0.8) * 0.5;
     ctx.fillStyle = e.aleta;
@@ -29700,8 +29837,8 @@ function acumularInforme(t, ms, hueco, contarHueco) {
     R.seg = null;
   }
 }
-function informeRendimientoHTML() {
-  const R = RENDIM.inf; if (!R || R.inm !== inm || !R.n) return '';
+function informeRendimientoHTML(ultima) {   // ultima: el de la última inmersión, desde la base
+  const R = RENDIM.inf; if (!R || (!ultima && R.inm !== inm) || !R.n) return '';
   const f1 = v => v.toFixed(1).replace('.', ','), med = o => { const r = {}; for (const k in o) r[k] = o[k] / R.n; return r; };
   const fpsMedia = R.nh ? 1000 / (R.hueco / R.nh) : 0;
   const lin = [];
@@ -29718,7 +29855,7 @@ function informeRendimientoHTML() {
     const m = {}; for (const k in L.v) m[k] = L.v[k] / L.n; const d = prfTexto(L.x, 3);
     lin.push(`${Math.round(L.fps)} fps a ${fmt(L.y)} m · ${L.n} fotogramas · juego ${f1(L.ms)} ms y peor ${Math.round(L.peor)}: ${prfTexto(m, 4, true) || '—'}${d ? ` | preparaciones (suma del segundo): ${d}` : ''}${L.ev.length ? ` | sucesos: ${L.ev.join(', ')}` : ''}`);
   }
-  return `<h3 class="inf-rend-tit">Rendimiento de esta inmersión <span>(modo desarrollador)</span></h3><pre class="inf-rend">${escapar(lin.join('\n'))}</pre><div class="acciones inf-rend-acc"><button class="boton" type="button" data-modal="copiarInforme">Copiar informe</button></div>`;
+  return `<h3 class="inf-rend-tit">Rendimiento de ${ultima ? 'la última inmersión' : 'esta inmersión'} <span>(modo desarrollador)</span></h3><pre class="inf-rend">${escapar(lin.join('\n'))}</pre><div class="acciones inf-rend-acc"><button class="boton" type="button" data-modal="copiarInforme">Copiar informe</button></div>`;
 }
 function prfTexto(o, max, fino) {   // «luces 52 · paredes 9» con los tramos de más de 1 ms (fino: desde 0,1 ms y con un decimal)
   if (!o) return '';
@@ -34092,7 +34229,8 @@ function mostrarOpciones(desdePausa = false) {
     ${modoDev ? `<h3 class="sub-modal">${TR("Herramientas de prueba")}</h3>
     <div class="op-grupo"><p class="nota">${TR("Parámetros, autonomía por profundidad y atajos para equilibrar la demo. No forman parte del juego.")}</p>
     <label class="check" for="op-rendimiento"><input id="op-rendimiento" type="checkbox" ${O.rendimiento ? 'checked' : ''}> ${TR("Mostrar rendimiento (fotogramas por segundo y milisegundos)")}</label>
-    <div class="acciones" style="justify-content:flex-start"><button class="boton" type="button" data-accion="abrirBalance">${TR("Balance")}</button></div></div>` : ''}
+    <div class="acciones" style="justify-content:flex-start"><button class="boton" type="button" data-accion="abrirBalance">${TR("Balance")}</button></div>
+    ${modo !== 'inmersion' && modo !== 'pausa' ? informeRendimientoHTML(true) : ''}</div>` : ''}
     <div class="acciones"><button class="boton prim" type="button" data-modal="cerrar">${TR("Hecho")}</button></div>`}`, 'm-menu m-opciones');
 }
 // v227: cinco toques seguidos (en menos de 3 s) en la versión del pie del menú encienden o apagan el modo desarrollador
