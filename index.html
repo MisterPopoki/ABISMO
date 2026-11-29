@@ -2192,7 +2192,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v311</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v312</span></p>
     </div>
   </div>
 
@@ -13277,7 +13277,7 @@ function spriteRecol(tier, mat, f, lleno, px) {
 const ICONOS_RECOL = {};
 function iconoRecol(tier) {
   if (ICONOS_RECOL[tier]) return ICONOS_RECOL[tier];
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+  const cv = lienzoCPU(128, 128); const g = cv.getContext('2d');   // v312
   g.translate(64, 73); g.scale(55, 55); g.lineJoin = 'round'; g.lineCap = 'round';
   figuraRecol(g, tier, '#b89a72', 0.6, false, 55);
   return (ICONOS_RECOL[tier] = cv.toDataURL());
@@ -15016,11 +15016,13 @@ function luzVeta(n, X, Y, E, t) {
   ctx.restore();
 }
 // Icono del material con el estilo común: el trozo que te llevas, con la misma luz, contorno oscuro y sombra debajo
+// v312: lienzo para pintar un icono y leerlo (toDataURL / getImageData) sin esperar a la gráfica
+function lienzoCPU(w, h) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d', { willReadFrequently: true }); return cv; }
 function iconoVeta(k, M) {
-  const V = VETA[k], cv = document.createElement('canvas'); cv.width = cv.height = 128;
-  const T = document.createElement('canvas'); T.width = T.height = 128; const t = T.getContext('2d'); t.scale(2, 2); t.lineJoin = 'round'; t.lineCap = 'round';
+  const V = VETA[k], cv = lienzoCPU(128, 128);
+  const T = lienzoCPU(128, 128); const t = T.getContext('2d'); t.scale(2, 2); t.lineJoin = 'round'; t.lineCap = 'round';
   vPx = 1 / 18; V.icono(t, M);
-  const S = document.createElement('canvas'); S.width = S.height = 128; const s = S.getContext('2d');
+  const S = lienzoCPU(128, 128); const s = S.getContext('2d');
   s.drawImage(T, 0, 0); { const im = s.getImageData(0, 0, 128, 128), d = im.data;   // v271: silueta = lo bastante opaco
     for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] > 150 ? 255 : 0; d[i] = 7; d[i + 1] = 16; d[i + 2] = 20; d[i + 3] = a; } s.putImageData(im, 0, 0); }
   const c = cv.getContext('2d');
@@ -24063,14 +24065,14 @@ function dibujarBengala(b, sx, sy, E) {
 const ICONOS_CONS = {};
 function iconoBaliza() {
   if (ICONOS_CONS.baliza) return ICONOS_CONS.baliza;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+  const cv = lienzoCPU(128, 128); const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
   const gh = g.createRadialGradient(64, 22, 0, 64, 22, 24); gh.addColorStop(0, 'rgba(200,255,140,.7)'); gh.addColorStop(0.4, 'rgba(170,255,110,.25)'); gh.addColorStop(1, 'rgba(170,255,110,0)'); g.fillStyle = gh; g.fillRect(0, 0, 128, 128);   // la luz encendida
   g.translate(62, 80); g.scale(62, 62); figuraBaliza(g, 62);
   return (ICONOS_CONS.baliza = cv.toDataURL());
 }
 function iconoBengala() {
   if (ICONOS_CONS.bengala) return ICONOS_CONS.bengala;
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
+  const cv = lienzoCPU(128, 128); const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
   g.translate(52, 64); g.scale(70, 70);
   g.save(); g.rotate(-0.75); figuraBengala(g, 70, false); g.restore();
   llamaBengala(g, 1, 0.37, 0.4, false);
@@ -25225,6 +25227,9 @@ function precalentarPecios(yTop, yBot, E) {
   { const tam = BAL.spawn.tamChunk;   // v270: vetas a menos de 40 m de la pantalla
     for (let ci = Math.max(0, Math.floor((yTop - 40) / tam)); ci <= Math.floor((yBot + 40) / tam); ci++)
       for (const n of nodosChunk(ci)) if (VETA[n.mat] && VETA[n.mat].pintar && (n.y < yTop - 4 || n.y > yBot + 4) && nodoVivo(n) && !cacheVetas.has(claveVeta(n, E)[1])) { spriteVeta(n, E); return; } }
+  { const tam = BAL.spawn.tamChunk;   // v312: iconos de las vetas a menos de 150 m, uno por fotograma (el escáner ya los tendrá)
+    for (let ci = Math.max(0, Math.floor((yTop - 150) / tam)); ci <= Math.floor((yBot + 150) / tam); ci++)
+      for (const n of nodosChunk(ci)) if (!imgsMat.has(n.mat) && BAL.materiales[n.mat] && nodoVivo(n)) { imgMat(n.mat); return; } }
 }
 /* ---------------------------------------------------------------------
    v219 (parte 3): EL DESTRUCTOR PARTIDO (GDD 4.12: «…ANDRA», 1943; proa en una repisa, popa en la pared de enfrente).
@@ -27910,16 +27915,20 @@ function actualizarHUD(dt) {
   else { HUD.lastre.setValor01(s.lastre, `${Math.round(s.lastre * 100)} %`); HUD.lastre.setEstado(''); }
   const d = s.y, rango = escalaProf(d, HUD.dial.rango);   // v233: tres escalas fijas
   const ob = objetivoMision();
+  prf('HUD: paneles');   // v312
   HUD.dial.setValor01(d / rango); HUD.dial.setAlarma(d > eff);
   HUD.dial.dibujar(rango, eff / rango, I.t, ob ? { lo: Math.max(0, ob.lo) / rango, hi: Math.min(ob.hi, rango) / rango, dentro: ob.dist === 0 } : null);
+  prf('HUD: profundímetro');   // v312
   if (TUTO.activo) pintarTuto(I); else if (PISTA.id) pintarPista(I);   // v256
   else { document.getElementById('objetivo').classList.remove('tuto', 'pista-mal'); pintarObjetivo(ob); }   // v254
   pintarJefe();
+  prf('HUD: objetivo y jefe');   // v312
   txt('h-prof', fmt(d));
   const z = zonaDe(d);
   HUD.dial.zona = d > BAL.fondo + 5 ? TR("Cocito") : z.zona.nombre.replace(/^(Zona|Zone)\s+/i, '').replace(/\s+zone$/i, '');   // v232: grabado en la esfera
   txt('h-zona', d > BAL.fondo + 5 ? TR("Cocito") : `${z.zona.nombre.replace('Zona ', '')} ${z.sub}/3${I.enCueva ? ' · cueva' : ''}`);
   pintarBotones(I);   // v246: todos los botones (táctiles y del panel), con icono y estado
+  prf('HUD: botones');   // v312
   txt('h-segura', `${fmt(eff)} m`, d > eff ? 'mal' : d > eff * 0.85 ? 'aviso' : '');
   const subida = -s.vy;
   txt('h-vel', `${subida > 0.3 ? '▲' : subida < -0.3 ? '▼' : '·'} ${fmt1(Math.abs(s.vy))} m/s`, subida > BAL.estres.ascensoSeguro ? 'mal' : '');
@@ -28051,6 +28060,7 @@ function actualizarHUD(dt) {
     : msg && !mal && msg.startsWith('<span class="ca">') ? iconoAccion(I, s) : null;
   if (msg !== av.dataset.msg) { av.innerHTML = msg; av.dataset.msg = msg; }
   av.hidden = !msg; av.classList.toggle('mal', mal); av.classList.toggle('a-base', !mal && I.accIco === 'control-esclusa');   // v276
+  prf('HUD: ficha de acción');   // v312
   {   // Segundo aviso, encima: el recolector (tecla G o tocar el aviso)
     const ar = document.getElementById('aviso-recol'), o = I.objRecol, tg = tecla ? 'G' : '';
     let m2 = '', mal2 = false;
@@ -29656,7 +29666,8 @@ function prfEnv(n, fn) {
 iniciarMapa = prfEnv('mapa de cueva', iniciarMapa); avanzarMapa = prfEnv('mapa de cueva', avanzarMapa); mapaCueva = prfEnv('mapa de cueva', mapaCueva);
 avanzarTalla = prfEnv('borde de cueva', avanzarTalla); talladoCueva = prfEnv('borde de cueva', talladoCueva); tallaGruta = prfEnv('borde de gruta', tallaGruta); grutaCueva = prfEnv('gruta', grutaCueva);
 hornearYGuardar = prfEnv('textura de pared', hornearYGuardar);
-abanicoVisible = prfEnv('sombras de cueva', abanicoVisible); iconoMaterial = prfEnv('icono de material', iconoMaterial); mascaraLuzSuave = prfEnv('sombras de cueva', mascaraLuzSuave);
+abanicoVisible = prfEnv('sombras de cueva', abanicoVisible); iconoMaterial = prfEnv('icono de material', iconoMaterial);
+iconoRecol = prfEnv('icono de recolector', iconoRecol); iconoBaliza = prfEnv('icono de consumible', iconoBaliza); iconoBengala = prfEnv('icono de consumible', iconoBengala); iconoPieza = prfEnv('icono de pieza', iconoPieza); mascaraLuzSuave = prfEnv('sombras de cueva', mascaraLuzSuave);
 spriteEstacion = prfEnv('estación', spriteEstacion); precalentarPecios = prfEnv('pecio', precalentarPecios); capaSuperficie = prfEnv('superficie', capaSuperficie);
 nodosChunk = prfEnv('tramo nuevo', nodosChunk); decorChunk = prfEnv('tramo nuevo', decorChunk);
 vetasCueva = prfEnv('vetas de cueva', vetasCueva); nodosCueva = prfEnv('vetas de cueva', nodosCueva); alijosCueva = prfEnv('vetas de cueva', alijosCueva);
@@ -29676,6 +29687,7 @@ function acumularInforme(t, ms, hueco, contarHueco) {
     R.tir.push({ ms, hueco: contarHueco ? hueco : 0, y, nueva, v: PRF.v, x: PRF.x, ev: PRF.ev }); R.tir.sort((a, b) => b.ms - a.ms); if (R.tir.length > 5) R.tir.pop();
   }
   // ventanas de 1 s: se guardan las 3 más lentas (menos fotogramas por segundo), con su media por tramo
+  if (!contarHueco) R.seg = null;   // v312: venimos de la pausa o de estar acoplado: esa ventana no vale
   let S = R.seg; if (!S) S = R.seg = { t0: t, n: 0, ms: 0, v: {}, x: {}, ev: [], peor: 0, y };
   S.n++; S.ms += ms; if (ms > S.peor) S.peor = ms; for (const k in PRF.v) S.v[k] = (S.v[k] || 0) + PRF.v[k];
   for (const k in PRF.x) S.x[k] = (S.x[k] || 0) + PRF.x[k];
@@ -30655,7 +30667,7 @@ function iconoMaterial(k) {
   const M = BAL.materiales[k]; if (!M) return '';
   const clave = k + M.color; if (cacheIconos.has(clave)) return cacheIconos.get(clave);
   if (VETA[k] && VETA[k].icono) { const url = iconoVeta(k, M); cacheIconos.set(clave, url); return url; }   // v270
-  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const cv = lienzoCPU(128, 128);   // v312
   const c = cv.getContext('2d'); c.scale(2, 2); c.lineJoin = 'round'; c.lineCap = 'round';
   (DIBUJO_MATERIAL[k] || DIBUJO_TIPO[M.tipo] || DIBUJO_TIPO.mineral)(c, M.color);
   const url = cv.toDataURL(); cacheIconos.set(clave, url); return url;
