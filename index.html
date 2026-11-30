@@ -2393,7 +2393,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v340</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v341</span></p>
     </div>
   </div>
 
@@ -31332,12 +31332,25 @@ function aplicarHudCompacto() {
   h.classList.toggle('compacto', c); document.getElementById('h-plegar').setAttribute('aria-expanded', String(!c));
 }
 document.getElementById('h-plegar').addEventListener('click', () => { G.opciones.hudCompacto = !G.opciones.hudCompacto; aplicarHudCompacto(); guardar(); medirArea(); });
-document.getElementById('h-luces').addEventListener('click', () => { flancos.luces = true; });
-document.getElementById('h-bengala').addEventListener('click', () => { flancos.bengala = true; });
-document.getElementById('h-vela').addEventListener('click', () => { flancos.vela = true; });   // v196
-document.getElementById('h-calor').addEventListener('click', () => { flancos.calor = true; });
-document.getElementById('h-bodega').addEventListener('click', () => { if (modo === 'inmersion') alternarBodega(); });   // v251
-document.getElementById('h-carga').addEventListener('click', () => { if (modo === 'inmersion') alternarBodega(); });
+// v341 · Toque que funciona con otro dedo en la pantalla (el joystick): con el dedo (o lápiz) la acción va en
+// pointerdown, como los botones de abajo; el «click» que el navegador manda después de un toque normal se cancela
+// (y por si llega, se ignora): si no, la acción iría dos veces. Con ratón o teclado, el «click» de siempre.
+function toqueMulti(id, fn) {
+  const b = document.getElementById(id); if (!b) return;
+  const marca = e => { if (e.pointerType !== 'mouse') b._tq = performance.now(); };
+  b.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; marca(e); fn(b); });
+  b.addEventListener('pointerup', marca);
+  // Sin el «click» que el móvil manda al levantar el dedo: caería en lo que haya debajo en ese momento (la X de la
+  // hoja de la Bodega, que se acaba de abrir bajo el dedo, y la cerraría)
+  b.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  b.addEventListener('click', () => { if (performance.now() - (b._tq || -1e9) < 700) return; fn(b); });
+}
+toqueMulti('h-luces', () => { flancos.luces = true; });
+toqueMulti('h-bengala', () => { flancos.bengala = true; });
+toqueMulti('h-vela', () => { flancos.vela = true; });   // v196
+toqueMulti('h-calor', () => { flancos.calor = true; });
+toqueMulti('h-bodega', () => { if (modo === 'inmersion') alternarBodega(); });   // v251
+toqueMulti('h-carga', () => { if (modo === 'inmersion') alternarBodega(); });
 cv.addEventListener('pointerdown', () => { if (bodegaUI.abierta && document.body.classList.contains('tactil')) cerrarBodega(); });   // tocar el agua cierra la hoja
 /* ---------------------------------------------------------------------
    v247 · EL MINIJUEGO, EN EL MUNDO (GDD 9.11). Sin panel: todo se dibuja sobre la propia veta, en el lienzo del juego.
@@ -31890,10 +31903,10 @@ BT.calor = montarBt('h-calor', 'control-calor', TR("Calor"), 'K', true);
 BT.bodega = montarBt('h-bodega', 'control-bodega', TR("Bodega"), 'I', true);   // v251
 BT.pausa = montarBt('h-pausa', 'control-pausa', TR("Pausa"), 'Esc');
 
-document.getElementById('h-sonar').addEventListener('click', e => { if (e.currentTarget.dataset.emite) { delete e.currentTarget.dataset.emite; return; } flancos.sonar = true; });
 // En el final, el botón Sonar es el emisor: mantenerlo pulsado = pulso largo
 document.getElementById('h-sonar').addEventListener('pointerdown', e => { if (emisorPulsar()) { e.currentTarget.dataset.emite = '1'; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) { } } });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) document.getElementById('h-sonar').addEventListener(ev, () => emisorSoltar());
+toqueMulti('h-sonar', b => { if (b.dataset.emite) { delete b.dataset.emite; return; } flancos.sonar = true; });   // v341 (antes «click»)
 
 /* ---------------------------------------------------------------------
    BUCLE PRINCIPAL — paso fijo de 1/60 s (como FixedUpdate en Unity),
