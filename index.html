@@ -2376,7 +2376,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v326</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v329</span></p>
     </div>
   </div>
 
@@ -26306,6 +26306,7 @@ FORMA_ABISAL.medusaHadal = function (c, T) {
 // Lo que brilla de la fauna a oscuras: ojo (donde lo tiene cada especie), fotóforos del pez víbora,
 // vientre del tiburón linterna y señuelo del rape
 function luzFauna(c, brillo, sx, sy, E, t) {
+  if (luzPez(c, brillo, sx, sy, E, t)) return;   // v328: pez linterna (sprite)
   const e = c.e, T = e.tam, d = c.dir, col = colorTabla([[0, e.ojos], [1, e.ojos]], 0), op = e.ojoPos || [0.32, -0.05];
   const w = ondaCola(c, T, 0.07), at = (x, y) => [sx(c.x + d * x * T), sy(c.y + y * T + w(x * T))];
   brillo(...at(op[0], op[1]), Math.max(3 * dpr, 0.7 * E), col, c.estado === 'persecucion' ? 0.95 : 0.55);
@@ -26638,6 +26639,634 @@ function dibujarTortuga(c, T) {
   ctx.restore();
 }
 
+/* v327 · PECES DE POCA PROFUNDIDAD A OTRO NIVEL (pedido del autor: «se han quedado atrasados en calidad visual
+   comparados con la tortuga o las medusas»). Peces amarillos, anthias, castañuelas, peces superficiales (sargos) y
+   barracudas. Antes eran una elipse con un triángulo de cola; ahora cada especie tiene su anatomía real: contorno
+   hidrodinámico, contrasombreado (lomo oscuro y vientre claro), escamas, línea lateral, opérculo, ojo con iris y
+   brillo, aletas translúcidas con sus radios, y las marcas de cada especie.
+   Nadan doblando el cuerpo de verdad: la onda nace detrás de la cabeza y crece hacia la cola (como el delfín, v170).
+
+   RENDIMIENTO. En un cardumen hay decenas de peces en pantalla, así que nada se dibuja en vivo: cada especie se
+   pinta una vez en 12 fotogramas de su ciclo de natación (sprites, a la escala del acercamiento máximo, como la
+   tortuga y las medusas), y en cada fotograma cada pez es UN drawImage (antes, 4–6 trazados). Los 12 fotogramas se
+   pintan poco a poco (como mucho 2 por fotograma de juego, ~0,5 ms cada uno); mientras falta alguno se usa el más
+   cercano ya pintado. Además, en la carga encubierta se pintan todos los de las especies a la vista (la inmersión empieza justo donde viven).
+   En Unity: una hoja de sprites por especie (12 fotogramas) y un Animator, o un sprite con deformación por huesos. */
+const CACHE_PEZ = new Map(), PEZ_FRAMES = 12;
+const PEZ_OBRA = { t: -1, n: 0 };   // presupuesto de fotogramas nuevos por fotograma de juego
+
+// Azar con semilla (el mismo dibujo siempre)
+function azarPez(sem) { let s = sem >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+/* Cada especie, en unidades de T (su tamaño): contorno de arriba y de abajo (del hocico al pedúnculo de la cola),
+   aletas, ojo, colores y onda de natación (A = amplitud en la cola, x0 = dónde empieza a doblarse, onda = retraso
+   de la onda a lo largo del cuerpo). caja = lo que ocupa el sprite (con la cola en su máxima flexión). */
+const ESPECIE_PEZ = {
+  // Pez amarillo de arrecife: cuerpo alto y comprimido, amarillo dorado con el vientre crema, aletas azul marino.
+  amarillos: {
+    caja: { x: -0.74, y: -0.36, w: 1.29, h: 0.72 },
+    arriba: [[0.5, 0.01], [0.48, -0.045], [0.43, -0.105], [0.33, -0.158], [0.18, -0.18], [0.02, -0.168], [-0.13, -0.128], [-0.24, -0.08], [-0.31, -0.05], [-0.345, -0.046]],
+    abajo: [[-0.345, 0.046], [-0.31, 0.05], [-0.22, 0.086], [-0.08, 0.14], [0.08, 0.162], [0.24, 0.148], [0.36, 0.11], [0.44, 0.07], [0.49, 0.035], [0.5, 0.01]],
+    lomo: ['#b78510', '#e2ae1e', '#f4c83a', '#f8dc74', '#fbeeb8'],
+    onda: { A: 0.022, x0: 0.14, xc: -0.345, retraso: 1.5 },
+    dorsal: { base: [[0.26, -0.17], [0.12, -0.18], [-0.02, -0.168], [-0.14, -0.126], [-0.24, -0.08]], borde: [[0.2, -0.24], [0.08, -0.272], [-0.06, -0.262], [-0.2, -0.205], [-0.27, -0.12]], color: '#f1c234', filo: '#22314d', radios: 'rgba(120,80,10,.45)' },
+    anal: { base: [[0.04, 0.155], [-0.08, 0.14], [-0.18, 0.105], [-0.25, 0.07]], borde: [[0.0, 0.225], [-0.12, 0.235], [-0.22, 0.18], [-0.28, 0.1]], color: '#f1c234', filo: '#22314d', radios: 'rgba(120,80,10,.45)' },
+    cola: { tipo: 'horquilla', largo: 0.27, alto: 0.2, escot: 0.1, color: '#efbd2c', filo: '#22314d', radios: 'rgba(120,80,10,.4)' },
+    pectoral: { x: 0.25, y: 0.03, largo: 0.16, ancho: 0.05, ang: 0.15, color: 'rgba(250,226,140,.55)' },
+    pelvica: { x: 0.22, y: 0.145, largo: 0.11, ancho: 0.03, ang: 0.75, color: 'rgba(34,49,77,.75)' },
+    ojo: { x: 0.385, y: -0.055, r: 0.042, iris: '#e0b13a' },
+    boca: [[0.5, 0.012], [0.46, 0.022]],
+    operculo: [[0.3, -0.12], [0.27, -0.02], [0.3, 0.09]],
+    escama: 0.04, marcas: 'amarillos'
+  },
+  // Anthias (Anthias anthias, el «tres colas» del Mediterráneo): rosado anaranjado con tres franjas amarillas en la
+  // cara, cola en lira con filamentos, aletas pélvicas muy largas y amarillas.
+  anthias: {
+    caja: { x: -0.9, y: -0.42, w: 1.45, h: 0.84 },
+    arriba: [[0.5, 0.0], [0.48, -0.04], [0.42, -0.09], [0.32, -0.128], [0.17, -0.142], [0.02, -0.134], [-0.13, -0.1], [-0.24, -0.06], [-0.32, -0.04], [-0.35, -0.037]],
+    abajo: [[-0.35, 0.037], [-0.32, 0.04], [-0.22, 0.07], [-0.08, 0.108], [0.08, 0.125], [0.24, 0.116], [0.36, 0.088], [0.44, 0.055], [0.49, 0.022], [0.5, 0.0]],
+    lomo: ['#c33a2c', '#e0533d', '#ee6a4c', '#f38a72', '#f7b7ae'],
+    onda: { A: 0.024, x0: 0.12, xc: -0.35, retraso: 1.6 },
+    dorsal: { base: [[0.24, -0.138], [0.14, -0.142], [0.0, -0.133], [-0.12, -0.1], [-0.24, -0.06]], borde: [[0.2, -0.2], [0.12, -0.31], [0.0, -0.215], [-0.15, -0.19], [-0.28, -0.1]], color: 'rgba(246,150,170,.85)', filo: '#f4d35e', radios: 'rgba(170,40,60,.45)' },
+    anal: { base: [[0.04, 0.12], [-0.08, 0.108], [-0.18, 0.08], [-0.25, 0.055]], borde: [[0.02, 0.2], [-0.1, 0.215], [-0.21, 0.16], [-0.29, 0.08]], color: 'rgba(246,160,190,.85)', filo: '#f4d35e', radios: 'rgba(170,40,60,.4)' },
+    cola: { tipo: 'lira', largo: 0.3, alto: 0.2, escot: 0.16, fil: 0.14, color: 'rgba(244,120,110,.9)', filo: '#f4d35e', radios: 'rgba(160,40,50,.4)' },
+    pectoral: { x: 0.25, y: 0.025, largo: 0.16, ancho: 0.045, ang: 0.15, color: 'rgba(250,180,190,.55)' },
+    pelvica: { x: 0.24, y: 0.112, largo: 0.24, ancho: 0.026, ang: 0.62, color: 'rgba(244,211,94,.92)' },
+    ojo: { x: 0.39, y: -0.045, r: 0.046, iris: '#f0c040' },
+    boca: [[0.5, 0.004], [0.455, 0.018]],
+    operculo: [[0.3, -0.1], [0.27, -0.01], [0.3, 0.08]],
+    escama: 0.036, marcas: 'anthias'
+  },
+  // Castañuela (Chromis chromis) joven: azul eléctrico con líneas de neón, cola muy ahorquillada
+  castanuelas: {
+    caja: { x: -0.8, y: -0.36, w: 1.35, h: 0.72 },
+    arriba: [[0.5, 0.005], [0.48, -0.045], [0.42, -0.1], [0.31, -0.14], [0.16, -0.155], [0.01, -0.145], [-0.13, -0.11], [-0.23, -0.07], [-0.3, -0.045], [-0.335, -0.042]],
+    abajo: [[-0.335, 0.042], [-0.3, 0.045], [-0.21, 0.075], [-0.08, 0.12], [0.08, 0.138], [0.24, 0.126], [0.36, 0.094], [0.44, 0.06], [0.49, 0.03], [0.5, 0.005]],
+    lomo: ['#0f3f8c', '#1b5fbe', '#2f7fd8', '#5aa2e8', '#9cc8f2'],
+    onda: { A: 0.026, x0: 0.12, xc: -0.335, retraso: 1.6 },
+    dorsal: { base: [[0.25, -0.15], [0.12, -0.155], [-0.02, -0.142], [-0.14, -0.106], [-0.23, -0.07]], borde: [[0.21, -0.215], [0.08, -0.235], [-0.06, -0.225], [-0.2, -0.19], [-0.27, -0.1]], color: 'rgba(40,110,210,.85)', filo: '#8fe8ff', radios: 'rgba(10,40,100,.45)' },
+    anal: { base: [[0.04, 0.132], [-0.08, 0.12], [-0.18, 0.09], [-0.24, 0.065]], borde: [[0.0, 0.2], [-0.12, 0.21], [-0.21, 0.16], [-0.27, 0.085]], color: 'rgba(40,110,210,.85)', filo: '#8fe8ff', radios: 'rgba(10,40,100,.45)' },
+    cola: { tipo: 'horquilla', largo: 0.32, alto: 0.21, escot: 0.19, color: 'rgba(60,140,225,.82)', filo: '#a8eeff', radios: 'rgba(10,40,100,.4)' },
+    pectoral: { x: 0.24, y: 0.025, largo: 0.15, ancho: 0.045, ang: 0.15, color: 'rgba(160,215,255,.45)' },
+    pelvica: { x: 0.22, y: 0.125, largo: 0.12, ancho: 0.025, ang: 0.7, color: 'rgba(60,140,230,.85)' },
+    ojo: { x: 0.385, y: -0.05, r: 0.045, iris: '#3b78c8' },
+    boca: [[0.5, 0.008], [0.46, 0.02]],
+    operculo: [[0.29, -0.11], [0.26, -0.01], [0.29, 0.09]],
+    escama: 0.036, marcas: 'castanuelas'
+  },
+  // Peces superficiales: sargo mojarra (Diplodus vulgaris), plateado con la banda negra de la nuca y la del pedúnculo
+  peces: {
+    caja: { x: -0.74, y: -0.34, w: 1.29, h: 0.68 },
+    arriba: [[0.5, 0.02], [0.48, -0.03], [0.43, -0.09], [0.33, -0.142], [0.18, -0.165], [0.02, -0.155], [-0.13, -0.118], [-0.24, -0.074], [-0.31, -0.046], [-0.35, -0.042]],
+    abajo: [[-0.35, 0.042], [-0.31, 0.046], [-0.22, 0.08], [-0.08, 0.13], [0.08, 0.15], [0.24, 0.138], [0.36, 0.105], [0.44, 0.068], [0.49, 0.04], [0.5, 0.02]],
+    lomo: ['#55707a', '#7d969d', '#a8bec3', '#d4e0e1', '#f0f4f2'],
+    onda: { A: 0.022, x0: 0.14, xc: -0.35, retraso: 1.5 },
+    dorsal: { base: [[0.26, -0.158], [0.12, -0.165], [-0.02, -0.155], [-0.14, -0.115], [-0.24, -0.074]], borde: [[0.22, -0.232], [0.1, -0.25], [-0.05, -0.232], [-0.19, -0.18], [-0.27, -0.1]], color: 'rgba(150,170,175,.8)', filo: 'rgba(50,62,70,.9)', radios: 'rgba(40,52,58,.45)' },
+    anal: { base: [[0.03, 0.142], [-0.09, 0.128], [-0.18, 0.096], [-0.25, 0.064]], borde: [[0.0, 0.205], [-0.12, 0.215], [-0.21, 0.165], [-0.28, 0.085]], color: 'rgba(160,178,182,.8)', filo: 'rgba(50,62,70,.8)', radios: 'rgba(40,52,58,.4)' },
+    cola: { tipo: 'horquilla', largo: 0.27, alto: 0.19, escot: 0.12, color: 'rgba(150,168,172,.85)', filo: 'rgba(36,46,52,.95)', radios: 'rgba(40,52,58,.4)' },
+    pectoral: { x: 0.26, y: 0.035, largo: 0.17, ancho: 0.045, ang: 0.15, color: 'rgba(230,214,160,.5)' },
+    pelvica: { x: 0.22, y: 0.14, largo: 0.1, ancho: 0.028, ang: 0.7, color: 'rgba(40,48,54,.85)' },
+    ojo: { x: 0.39, y: -0.05, r: 0.042, iris: '#c9cfc8' },
+    boca: [[0.5, 0.025], [0.465, 0.035]],
+    operculo: [[0.3, -0.12], [0.27, -0.01], [0.3, 0.1]],
+    escama: 0.04, marcas: 'sargo'
+  },
+  // v328 · Pez linterna (Myctophum punctatum): cabeza roma con un ojo enorme y la boca grande hasta detrás del ojo,
+  // lomo azul negruzco y flancos plateados iridiscentes, escamas grandes, aleta adiposa y filas de fotóforos (los
+  // órganos de luz que le dan nombre) en el vientre y el costado. La luz de los fotóforos va en la capa de brillos.
+  linterna: {
+    caja: { x: -0.72, y: -0.3, w: 1.3, h: 0.6 },
+    arriba: [[0.5, 0.025], [0.495, -0.025], [0.47, -0.068], [0.41, -0.1], [0.3, -0.118], [0.15, -0.122], [0.0, -0.112], [-0.15, -0.088], [-0.27, -0.06], [-0.34, -0.042], [-0.37, -0.038]],
+    abajo: [[-0.37, 0.038], [-0.34, 0.042], [-0.25, 0.06], [-0.1, 0.086], [0.05, 0.1], [0.2, 0.1], [0.33, 0.086], [0.43, 0.062], [0.485, 0.045], [0.5, 0.025]],
+    lomo: ['#121b26', '#203046', '#5a7686', '#a8bec8', '#dfe8eb'],
+    onda: { A: 0.022, x0: 0.14, xc: -0.37, retraso: 1.5 },
+    dorsal: { base: [[0.1, -0.12], [0.02, -0.115], [-0.07, -0.1]], borde: [[0.07, -0.19], [-0.01, -0.18], [-0.1, -0.12]], color: 'rgba(40,58,74,.75)', filo: 'rgba(120,150,170,.55)', radios: 'rgba(10,16,22,.5)' },
+    dorsal2: { base: [[-0.24, -0.066], [-0.28, -0.056]], borde: [[-0.25, -0.1], [-0.29, -0.062]], color: 'rgba(60,80,96,.7)', filo: 'rgba(110,140,160,.4)', radios: 'rgba(0,0,0,0)' },
+    anal: { base: [[-0.04, 0.09], [-0.14, 0.075], [-0.25, 0.058]], borde: [[-0.06, 0.14], [-0.17, 0.125], [-0.28, 0.07]], color: 'rgba(80,104,120,.7)', filo: 'rgba(130,160,180,.5)', radios: 'rgba(10,16,22,.45)' },
+    cola: { tipo: 'horquilla', largo: 0.26, alto: 0.17, escot: 0.11, color: 'rgba(60,84,100,.82)', filo: 'rgba(20,30,40,.85)', radios: 'rgba(10,16,22,.4)' },
+    pectoral: { x: 0.24, y: 0.02, largo: 0.17, ancho: 0.03, ang: 0.1, color: 'rgba(160,190,205,.4)' },
+    pelvica: { x: 0.08, y: 0.098, largo: 0.09, ancho: 0.022, ang: 0.6, color: 'rgba(120,150,165,.6)' },
+    ojo: { x: 0.385, y: -0.03, r: 0.064, iris: '#a8d8dc' },
+    boca: [[0.5, 0.03], [0.33, 0.07]],
+    operculo: [[0.28, -0.1], [0.25, -0.0], [0.27, 0.085]],
+    escama: 0.06, marcas: 'linterna',
+    fotoforos: [[0.42, 0.055], [0.33, 0.08], [0.25, 0.092], [0.17, 0.097], [0.09, 0.098], [0.01, 0.094], [-0.07, 0.086], [-0.15, 0.074], [-0.23, 0.06], [-0.31, 0.046],
+      [0.2, 0.045], [0.12, 0.05], [-0.04, 0.035], [-0.18, 0.02], [0.29, 0.01], [0.43, -0.035]]
+  },
+  // v328 · Gamba roja abisal (Acanthephyra): caparazón rojo con el rostro largo y aserrado, ojos negros, antenas
+  // larguísimas echadas hacia atrás, abdomen de seis segmentos con su «joroba», abanico de la cola y los pleópodos
+  // (las patas de nadar) batiendo en ola. Dibujo propio (pintarGamba); mismo sistema de 12 fotogramas.
+  gambas: {
+    caja: { x: -1.12, y: -0.36, w: 1.78, h: 0.62 }, pintar: (g, S, T, ph, res) => pintarGamba(g, T, ph, res), esc: 1.25
+  },
+  // Barracuda mediterránea (Sphyraena sphyraena): larga y fina, plateada con el lomo gris azulado y barras oscuras
+  // en «V», hocico afilado con la mandíbula de abajo saliente y dientes, dos dorsales muy separadas, cola ahorquillada.
+  barracuda: {
+    caja: { x: -0.76, y: -0.2, w: 1.38, h: 0.4 },
+    arriba: [[0.555, 0.004], [0.53, -0.012], [0.48, -0.03], [0.4, -0.048], [0.28, -0.062], [0.12, -0.068], [-0.04, -0.064], [-0.2, -0.052], [-0.32, -0.034], [-0.4, -0.022], [-0.43, -0.02]],
+    abajo: [[-0.43, 0.02], [-0.4, 0.022], [-0.32, 0.032], [-0.2, 0.048], [-0.04, 0.06], [0.12, 0.064], [0.28, 0.056], [0.4, 0.04], [0.48, 0.024], [0.54, 0.012], [0.575, 0.006], [0.555, 0.004]],
+    lomo: ['#3e5260', '#62798a', '#97aab4', '#d6e0e4', '#f2f6f6'],
+    onda: { A: 0.02, x0: 0.1, xc: -0.43, retraso: 1.3 },
+    dorsal: { base: [[0.12, -0.068], [0.06, -0.068], [0.0, -0.066]], borde: [[0.11, -0.135], [0.07, -0.12], [-0.01, -0.075]], color: 'rgba(60,78,88,.9)', filo: 'rgba(40,52,60,.9)', radios: 'rgba(20,30,36,.5)' },
+    dorsal2: { base: [[-0.2, -0.052], [-0.25, -0.044], [-0.29, -0.038]], borde: [[-0.21, -0.11], [-0.25, -0.095], [-0.31, -0.045]], color: 'rgba(70,88,98,.9)', filo: 'rgba(40,52,60,.9)', radios: 'rgba(20,30,36,.5)' },
+    anal: { base: [[-0.19, 0.048], [-0.24, 0.042], [-0.28, 0.036]], borde: [[-0.2, 0.1], [-0.25, 0.088], [-0.3, 0.042]], color: 'rgba(180,170,120,.7)', filo: 'rgba(60,70,70,.7)', radios: 'rgba(60,70,70,.4)' },
+    cola: { tipo: 'horquilla', largo: 0.23, alto: 0.13, escot: 0.1, color: 'rgba(110,128,138,.9)', filo: 'rgba(30,40,46,.95)', radios: 'rgba(30,40,46,.4)' },
+    pectoral: { x: 0.28, y: 0.02, largo: 0.1, ancho: 0.025, ang: 0.2, color: 'rgba(225,210,150,.6)' },
+    pelvica: { x: 0.1, y: 0.06, largo: 0.06, ancho: 0.018, ang: 0.5, color: 'rgba(225,210,150,.7)' },
+    ojo: { x: 0.43, y: -0.022, r: 0.022, iris: '#d6c78a' },
+    boca: [[0.56, 0.006], [0.43, 0.014]],
+    operculo: [[0.33, -0.05], [0.31, 0.0], [0.33, 0.045]],
+    escama: 0.022, marcas: 'barracuda'
+  }
+};
+
+// Contorno suave que pasa por todos los puntos (Catmull-Rom convertida a Bézier), con la flexión ya aplicada
+function curvaPez(p, q, mover) {
+  if (mover) p.moveTo(q[0][0], q[0][1]); else p.lineTo(q[0][0], q[0][1]);
+  for (let i = 0; i < q.length - 1; i++) {
+    const a = q[Math.max(0, i - 1)], b = q[i], c = q[i + 1], d = q[Math.min(q.length - 1, i + 2)];
+    p.bezierCurveTo(b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]);
+  }
+}
+
+/* Dibuja la especie S en g (origen en el centro del pez, hocico hacia +x), en la fase ph de su ciclo de natación.
+   res = píxeles que mide T en el sprite (para no pintar detalle que no se vería). */
+function dibujarPezEn(g, S, T, ph, res) {
+  const O = S.onda, rnd = azarPez(911);
+  // flexión: 0 delante de x0; crece hacia la cola con la onda retrasada (la cola va por detrás del cuerpo)
+  const F = x => { const k = Math.max(0, (O.x0 - x) / (O.x0 - O.xc)); return O.A * k * k * Math.sin(ph - k * O.retraso); };
+  const P = (x, y) => [x * T, (y + F(x)) * T];
+  const lista = pts => pts.map(([x, y]) => P(x, y));
+  const det = res > 70, fino = res > 130;   // detalle según el tamaño real del sprite
+  // --- aleta (dorsal, anal…): membrana translúcida entre la base y el borde, con radios y el filo de color
+  const aleta = A => {
+    if (!A) return;
+    const b = lista(A.base), e = lista(A.borde), p = new Path2D();
+    curvaPez(p, b, true); curvaPez(p, e.slice().reverse(), false); p.closePath();
+    g.fillStyle = A.color; g.fill(p);
+    if (det) {
+      g.save(); g.clip(p);
+      g.strokeStyle = A.radios; g.lineWidth = 0.006 * T; g.beginPath();
+      const n = Math.max(4, Math.round(A.base.length * (fino ? 3 : 2)));
+      for (let i = 0; i <= n; i++) {   // radios repartidos a lo largo de la aleta
+        const u = i / n * (b.length - 1), j = Math.min(b.length - 2, Math.floor(u)), f = u - j;
+        g.moveTo(b[j][0] + (b[j + 1][0] - b[j][0]) * f, b[j][1] + (b[j + 1][1] - b[j][1]) * f);
+        g.lineTo(e[j][0] + (e[j + 1][0] - e[j][0]) * f, e[j][1] + (e[j + 1][1] - e[j][1]) * f);
+      }
+      g.stroke();
+      g.lineWidth = 0.022 * T; g.strokeStyle = A.filo; g.beginPath(); curvaPez(g, e, true); g.stroke();   // filo de color
+      g.restore();
+    } else { g.lineWidth = 0.012 * T; g.strokeStyle = A.filo; g.beginPath(); curvaPez(g, e, true); g.stroke(); }
+  };
+  // --- cola: en el pedúnculo, girada con la pendiente de la flexión
+  const C = S.cola, xc = O.xc, [cx, cy] = P(xc, 0), dd = 0.04;
+  const angC = clamp(Math.atan2((F(xc) - F(xc - dd)) * T, dd * T) * 0.85, -0.5, 0.5);
+  const cola = () => {
+    // Un pez nada moviendo la cola de lado a lado (no arriba y abajo, como el delfín). Visto de perfil, la aleta
+    // caudal se ve entera al pasar por el centro y se estrecha (escorzo) al irse hacia nosotros o hacia el fondo;
+    // al irse hacia el fondo, además, queda algo en sombra. El cuerpo solo ondula un poco.
+    const lat = Math.sin(ph), esc = 0.5 + 0.5 * Math.abs(Math.cos(ph));
+    g.save(); g.translate(cx, cy); g.rotate(angC); g.scale(esc, 1);
+    const L = C.largo * T, H = C.alto * T, E = C.escot * T, ab = 1 + 0.12 * Math.cos(ph - 0.8);   // los lóbulos se abren y cierran un poco
+    const hp = -S.arriba[S.arriba.length - 1][1] * T, b0 = 0.04 * T;   // medio alto del pedúnculo: la cola nace con ese alto, metida bajo el cuerpo
+    const p = new Path2D();
+    p.moveTo(b0, -hp);
+    if (C.tipo === 'lira') {   // lira con filamentos largos arriba y abajo
+      const Fl = C.fil * T;
+      p.bezierCurveTo(-L * 0.3, -hp, -L * 0.7, -H * ab * 0.8, -L - Fl, -H * ab - Fl * 0.25);
+      p.quadraticCurveTo(-L * 0.75, -H * 0.45, -L + E, 0);
+      p.quadraticCurveTo(-L * 0.75, H * 0.45, -L - Fl, H * ab + Fl * 0.25);
+      p.bezierCurveTo(-L * 0.7, H * ab * 0.8, -L * 0.3, hp, b0, hp);
+    } else {   // horquilla
+      p.bezierCurveTo(-L * 0.3, -hp, -L * 0.75, -H * ab * 0.7, -L, -H * ab);
+      p.quadraticCurveTo(-L * 0.82, -H * 0.3, -L + E, 0);
+      p.quadraticCurveTo(-L * 0.82, H * 0.3, -L, H * ab);
+      p.bezierCurveTo(-L * 0.75, H * ab * 0.7, -L * 0.3, hp, b0, hp);
+    }
+    p.closePath();
+    g.fillStyle = C.color; g.fill(p);
+    g.save(); g.clip(p);
+    if (det) {   // radios en abanico desde el pedúnculo
+      g.strokeStyle = C.radios; g.lineWidth = 0.006 * T; g.beginPath();
+      const n = fino ? 16 : 10;
+      for (let i = 0; i <= n; i++) { const a = -1 + 2 * i / n; g.moveTo(0, a * 0.02 * T); g.quadraticCurveTo(-L * 0.5, a * H * 0.45, -L * 1.2, a * H * 1.25); }
+      g.stroke();
+    }
+    if (lat < -0.1) { g.fillStyle = `rgba(0,12,20,${0.3 * -lat})`; g.fill(p); }   // hacia el fondo: en sombra
+    else if (lat > 0.1) { g.fillStyle = `rgba(255,255,255,${0.1 * lat})`; g.fill(p); }   // hacia nosotros: le da más la luz
+    // filo oscuro (o de color) del borde de salida
+    g.strokeStyle = C.filo; g.lineWidth = (det ? 0.03 : 0.022) * T; g.stroke(p);
+    g.restore();
+    g.restore();
+  };
+  const pectoral = (A, ang, ex = 1) => {
+    if (!A) return; const [px, py] = P(A.x, A.y);
+    g.save(); g.translate(px, py); g.rotate(-ang); g.scale(ex, 1);   // la aleta apunta a -x: girar al revés para que el ángulo positivo la baje
+    const p = new Path2D(); p.moveTo(0.005 * T, -A.ancho * 0.4 * T);
+    p.quadraticCurveTo(-A.largo * 0.5 * T, -A.ancho * T, -A.largo * T, 0);
+    p.quadraticCurveTo(-A.largo * 0.55 * T, A.ancho * 0.7 * T, 0.005 * T, A.ancho * 0.4 * T); p.closePath();
+    g.fillStyle = A.color; g.fill(p);
+    if (det) { g.clip(p); g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 0.004 * T; g.beginPath(); for (let i = -2; i <= 2; i++) { g.moveTo(0, i * A.ancho * 0.12 * T); g.lineTo(-A.largo * 0.95 * T, i * A.ancho * 0.25 * T); } g.stroke(); }
+    g.restore();
+  };
+
+  // ===== 1. Lo que queda detrás del cuerpo: aletas impares y cola
+  aleta(S.dorsal); aleta(S.dorsal2); aleta(S.anal); cola();
+  // ===== 2. Cuerpo con contrasombreado
+  const cuerpo = new Path2D(); curvaPez(cuerpo, lista(S.arriba), true); curvaPez(cuerpo, lista(S.abajo), false); cuerpo.closePath();
+  let yMin = 0, yMax = 0; for (const [, y] of S.arriba) yMin = Math.min(yMin, y); for (const [, y] of S.abajo) yMax = Math.max(yMax, y);
+  const gc = g.createLinearGradient(0, yMin * T, 0, yMax * T), L = S.lomo;
+  gc.addColorStop(0, L[0]); gc.addColorStop(0.22, L[1]); gc.addColorStop(0.5, L[2]); gc.addColorStop(0.72, L[3]); gc.addColorStop(1, L[4]);
+  g.fillStyle = gc; g.fill(cuerpo);
+  g.save(); g.clip(cuerpo);
+  // escamas: filas de medias lunas, más marcadas en el lomo (solo si se ven)
+  if (det) {
+    const s = Math.max(S.escama, 3.2 / res) * T;
+    g.lineWidth = Math.max(0.004 * T, 0.7 * T / res);
+    for (let y = yMin * T, fila = 0; y < yMax * T; y += s * 0.62, fila++) {
+      const kA = 1 - (y / T - yMin) / (yMax - yMin);   // 1 arriba, 0 abajo
+      g.strokeStyle = `rgba(0,0,0,${0.045 + 0.07 * kA})`; g.beginPath();
+      for (let x = 0.4 * T + (fila % 2) * s * 0.5; x > (O.xc - 0.02) * T; x -= s) {
+        const yy = y + F(x / T) * T, ax = x - s * 0.2; g.moveTo(ax + Math.cos(1.9) * s * 0.5, yy + Math.sin(1.9) * s * 0.5); g.arc(ax, yy, s * 0.5, 1.9, 4.38);
+      }
+      g.stroke();
+    }
+    // brillo de las escamas: un reflejo claro en cada una de la franja media
+    if (fino) { g.fillStyle = 'rgba(255,255,255,.07)';
+      for (let y = (yMin * 0.3) * T; y < yMax * 0.5 * T; y += s * 0.62) for (let x = 0.32 * T; x > O.xc * T; x -= s) if (rnd() < 0.5) { const yy = y + F(x / T) * T; g.beginPath(); g.arc(x - s * 0.62, yy, s * 0.2, 0, 6.283); g.fill(); } }
+  }
+  marcasPez(g, S, T, P, F, ph, det, fino, rnd);
+  // línea lateral (sigue el lomo, a un tercio de la altura)
+  g.strokeStyle = 'rgba(255,255,255,.22)'; g.lineWidth = 0.007 * T; g.beginPath();
+  const lat = S.arriba.filter(([x]) => x < 0.34 && x > O.xc).map(([x, y]) => P(x, y * 0.45 - 0.004));
+  if (lat.length > 1) { curvaPez(g, lat, true); g.stroke(); }
+  // luz desde arriba: el lomo brilla y el vientre recibe sombra (volumen)
+  const sombra = g.createLinearGradient(0, yMin * T, 0, yMax * T);
+  sombra.addColorStop(0, 'rgba(255,255,255,.0)'); sombra.addColorStop(0.15, 'rgba(255,255,255,.18)'); sombra.addColorStop(0.3, 'rgba(255,255,255,0)');
+  sombra.addColorStop(0.78, 'rgba(0,10,20,0)'); sombra.addColorStop(1, 'rgba(0,10,20,.22)');
+  g.fillStyle = sombra; g.fill(cuerpo);
+  // opérculo (la tapa de las agallas): curva oscura con el canto claro
+  const op = lista(S.operculo);
+  g.strokeStyle = 'rgba(0,0,0,.28)'; g.lineWidth = 0.012 * T; g.beginPath(); curvaPez(g, op, true); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 0.006 * T; g.beginPath(); curvaPez(g, op.map(([x, y]) => [x + 0.01 * T, y]), true); g.stroke();
+  g.restore();
+  // contorno fino (separa el pez del fondo)
+  g.strokeStyle = 'rgba(10,20,28,.35)'; g.lineWidth = Math.max(0.006 * T, 0.8 * T / res);
+  g.beginPath(); curvaPez(g, lista(S.arriba), true); g.stroke(); g.beginPath(); curvaPez(g, lista(S.abajo), true); g.stroke();
+  // ===== 3. Lo de delante: pélvica, pectoral (bate con la natación), boca y ojo
+  pectoral(S.pelvica, S.pelvica.ang + 0.08 * Math.sin(ph + 1));
+  pectoral(S.pectoral, S.pectoral.ang + 0.12 * Math.sin(ph * 2), 0.6 + 0.4 * Math.abs(Math.cos(ph * 2 + 0.6)));
+  const bo = lista(S.boca); g.strokeStyle = 'rgba(30,20,20,.6)'; g.lineWidth = 0.008 * T; g.beginPath(); g.moveTo(...bo[0]); g.lineTo(...bo[1]); g.stroke();
+  if (S.marcas === 'barracuda' && det) {   // dientes de la barracuda a lo largo de la boca
+    g.fillStyle = 'rgba(245,245,235,.9)'; g.beginPath();
+    for (let x = 0.535; x > 0.45; x -= 0.016) { const [ax, ay] = P(x, 0.008 + (0.55 - x) * 0.06), w = 0.005 * T; g.moveTo(ax - w, ay); g.lineTo(ax, ay - 0.012 * T); g.lineTo(ax + w, ay); }
+    g.fill();
+  }
+  const Oj = S.ojo, [ox, oy] = P(Oj.x, Oj.y), r = Oj.r * T;
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.arc(ox, oy, r * 1.22, 0, 6.283); g.fill();   // cuenca
+  const gi = g.createRadialGradient(ox, oy, r * 0.3, ox, oy, r); gi.addColorStop(0, Oj.iris); gi.addColorStop(1, 'rgba(40,30,10,.95)');
+  g.fillStyle = gi; g.beginPath(); g.arc(ox, oy, r, 0, 6.283); g.fill();
+  g.fillStyle = '#05080a'; g.beginPath(); g.arc(ox + r * 0.08, oy, r * 0.6, 0, 6.283); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(ox + r * 0.32, oy - r * 0.32, r * 0.22, 0, 6.283); g.fill();
+}
+
+// Las marcas de cada especie (dentro del cuerpo, ya recortado)
+function marcasPez(g, S, T, P, F, ph, det, fino, rnd) {
+  const q = (x, y) => P(x, y), linea = (pts, col, w) => { g.strokeStyle = col; g.lineWidth = w * T; g.beginPath(); curvaPez(g, pts.map(([x, y]) => q(x, y)), true); g.stroke(); };
+  switch (S.marcas) {
+    case 'amarillos':   // líneas doradas finas a lo largo del flanco y una mancha azul marino en el pedúnculo
+      for (const k of [-0.09, -0.03, 0.03, 0.09]) linea([[0.3, k * 0.9], [0.1, k * 1.1], [-0.1, k * 0.9], [-0.3, k * 0.35]], 'rgba(255,240,170,.35)', 0.008);
+      g.fillStyle = 'rgba(34,49,77,.55)'; g.beginPath(); g.ellipse(...q(-0.3, -0.004), 0.04 * T, 0.03 * T, 0, 0, 6.283); g.fill();
+      break;
+    case 'anthias':   // tres franjas amarillas de la cara (del hocico bajo el ojo hacia la pectoral) y el vientre lila
+      linea([[0.47, 0.01], [0.4, 0.0], [0.32, 0.03], [0.24, 0.06]], 'rgba(246,214,90,.9)', 0.017);
+      linea([[0.48, -0.03], [0.42, -0.02], [0.35, 0.0], [0.27, 0.0]], 'rgba(246,214,90,.75)', 0.012);
+      linea([[0.44, 0.05], [0.37, 0.06], [0.3, 0.085]], 'rgba(246,214,90,.7)', 0.011);
+      g.fillStyle = 'rgba(220,150,230,.18)'; g.beginPath(); g.ellipse(...q(0.05, 0.1), 0.25 * T, 0.04 * T, 0, 0, 6.283); g.fill();
+      break;
+    case 'castanuelas': {   // líneas de neón (iridiscencia de los jóvenes): por encima del ojo hasta la dorsal y otra en la nuca
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [pts, w, a] of [[[[0.49, -0.03], [0.42, -0.085], [0.3, -0.125], [0.12, -0.14], [-0.05, -0.128], [-0.2, -0.08]], 0.012, 0.55], [[[0.45, -0.02], [0.38, -0.055], [0.3, -0.07], [0.18, -0.085]], 0.009, 0.45]])
+        { linea(pts, `rgba(120,230,255,${a * 0.5})`, w * 2.2); linea(pts, `rgba(170,245,255,${a})`, w); }
+      g.restore(); break;
+    }
+    case 'sargo':   // banda negra en la nuca (de la dorsal al opérculo) y silla negra en el pedúnculo; líneas doradas finas
+      for (const k of [-0.1, -0.05, 0.0, 0.05, 0.1]) linea([[0.32, k * 0.85], [0.1, k], [-0.12, k * 0.85], [-0.3, k * 0.3]], 'rgba(230,205,120,.22)', 0.006);
+      g.fillStyle = 'rgba(22,26,30,.75)';
+      { const p = new Path2D(); p.moveTo(...q(0.27, -0.2)); p.quadraticCurveTo(...q(0.25, -0.05), ...q(0.29, 0.05)); p.lineTo(...q(0.33, 0.02)); p.quadraticCurveTo(...q(0.3, -0.06), ...q(0.33, -0.2)); p.closePath(); g.fill(p); }
+      { const p = new Path2D(); p.moveTo(...q(-0.23, -0.12)); p.quadraticCurveTo(...q(-0.24, 0.0), ...q(-0.23, 0.12)); p.lineTo(...q(-0.32, 0.1)); p.quadraticCurveTo(...q(-0.33, 0.0), ...q(-0.32, -0.1)); p.closePath(); g.fill(p); }
+      break;
+    case 'linterna': {   // brillo iridiscente azul verdoso del flanco y los fotóforos (perlas con el borde oscuro)
+      g.save(); g.globalCompositeOperation = 'lighter';
+      g.fillStyle = 'rgba(60,140,150,.18)'; g.beginPath(); g.ellipse(...q(0.02, -0.02), 0.34 * T, 0.05 * T, 0, 0, 6.283); g.fill();
+      g.restore();
+      for (const [x, y] of S.fotoforos) { const [fx, fy] = q(x, y), r = 0.012 * T;
+        g.fillStyle = 'rgba(10,16,24,.7)'; g.beginPath(); g.arc(fx, fy, r * 1.45, 0, 6.283); g.fill();
+        g.fillStyle = '#cfeef0'; g.beginPath(); g.arc(fx, fy, r, 0, 6.283); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(fx - r * 0.3, fy - r * 0.3, r * 0.35, 0, 6.283); g.fill(); }
+      break;
+    }
+    case 'barracuda': {   // ~18 barras oscuras en «V» en el lomo, puntos negros dispersos abajo y dientes en la boca
+      g.strokeStyle = 'rgba(30,42,50,.55)'; g.lineWidth = 0.014 * T; g.beginPath();
+      for (let x = 0.3; x > -0.38; x -= 0.04) { g.moveTo(...q(x + 0.01, -0.075)); g.lineTo(...q(x - 0.012, -0.03)); g.lineTo(...q(x + 0.006, 0.0)); }
+      g.stroke();
+      if (det) { g.fillStyle = 'rgba(30,40,46,.4)'; for (let i = 0; i < 14; i++) { const x = 0.2 - rnd() * 0.55, y = 0.015 + rnd() * 0.03; g.beginPath(); g.arc(...q(x, y), 0.006 * T, 0, 6.283); g.fill(); } }
+      g.fillStyle = 'rgba(225,200,110,.25)'; g.beginPath(); g.ellipse(...q(0.0, 0.035), 0.3 * T, 0.012 * T, 0, 0, 6.283); g.fill();   // reflejo amarillento del flanco bajo
+      break;
+    }
+  }
+}
+
+// Sprite del fotograma i de la especie id (a la escala del acercamiento máximo)
+function spritePez(id, T, px, i) {
+  const k = id + '|' + T + '|' + px; let E = CACHE_PEZ.get(k);
+  if (!E) { if (CACHE_PEZ.size > 24) CACHE_PEZ.clear(); E = { fr: new Array(PEZ_FRAMES).fill(null), n: 0 }; CACHE_PEZ.set(k, E); }
+  if (E.fr[i]) return E.fr[i];
+  // presupuesto: como mucho 2 fotogramas nuevos por fotograma de juego; si no, el más cercano ya pintado
+  const t = (inm && inm.t) || 0; if (PEZ_OBRA.t !== t) { PEZ_OBRA.t = t; PEZ_OBRA.n = 0; }
+  if (E.n > 0 && PEZ_OBRA.n >= 2) {
+    for (let d = 1; d < PEZ_FRAMES; d++) { const a = E.fr[(i + d) % PEZ_FRAMES] || E.fr[(i - d + PEZ_FRAMES) % PEZ_FRAMES]; if (a) return a; }
+  }
+  PEZ_OBRA.n++; E.n++;
+  if (typeof prfEvento === 'function') prfEvento('pez nuevo');
+  const S = ESPECIE_PEZ[id], K = S.caja, cv = document.createElement('canvas');
+  cv.width = Math.max(2, Math.ceil(K.w * T * px)); cv.height = Math.max(2, Math.ceil(K.h * T * px));
+  const g = cv.getContext('2d'); g.scale(px, px); g.translate(-K.x * T, -K.y * T); g.lineCap = 'round'; g.lineJoin = 'round';
+  (S.pintar || ((g2, S2, T2, ph, res) => dibujarPezEn(g2, S2, T2, ph, res)))(g, S, T, i / PEZ_FRAMES * 6.283, px * T);
+  return (E.fr[i] = cv);
+}
+// Inclinación del pez según suba o baje (la misma en el sprite y en sus luces)
+function incPez(c) { return clamp(Math.atan2(c.vy || 0, Math.max(1.5, Math.abs(c.vx || 0))) * 0.6, -0.45, 0.45); }
+// v328 · Luces de los peces en sprite (capa de brillos): el ojo y los fotóforos del pez linterna, en el mismo sitio que
+// en el dibujo (misma escala ×1,15 e inclinación). Devuelve false si la especie no es de este sistema.
+function luzPez(c, brillo, sx, sy, E, t) {
+  const S = ESPECIE_PEZ[c.e.id]; if (!S || !S.fotoforos) return false;
+  const T = c.e.tam, k = S.esc || 1.15, a = incPez(c), ca = Math.cos(a), sa = Math.sin(a), d = c.dir || 1;
+  const at = (x, y) => { const X = (x * ca - y * sa) * k * T, Y = (x * sa + y * ca) * k * T; return [sx(c.x + d * X), sy(c.y + Y)]; };
+  brillo(...at(S.ojo.x, S.ojo.y), Math.max(2.5 * dpr, 0.35 * E), colorTabla([[0, c.e.ojos], [1, c.e.ojos]], 0), c.estado === 'huida' ? 0.55 : 0.38);
+  // solo la fila del vientre, puntos pequeños y tenues (de lejos, una línea de luz; de cerca, cada fotóforo)
+  const r = Math.max(1.1 * dpr, 0.11 * E);
+  for (let i = 0; i < 10; i++) { const [x, y] = S.fotoforos[i]; brillo(...at(x, y), r, 'rgb(110,225,235)', 0.2 + 0.1 * Math.sin(t * 1.7 + i * 0.9)); }
+  return true;
+}
+// En el juego: un pez = un drawImage del fotograma de su fase, inclinado según suba o baje
+function dibujarPez(c, T) {
+  const id = c.e.id, S = ESPECIE_PEZ[id], K = S.caja;
+  const px = Math.round(pxCacheZoom(ctx.getTransform()) * (S.esc || 1.15));
+  const u = ((c.fase % 6.283) + 6.283) % 6.283, i = Math.floor(u / 6.283 * PEZ_FRAMES) % PEZ_FRAMES;
+  if (typeof modo !== 'undefined' && modo === 'carga') {   // en la carga encubierta (pantalla en negro): todos sus fotogramas de golpe
+    for (let j = 0; j < PEZ_FRAMES; j++) { const E = CACHE_PEZ.get(id + '|' + T + '|' + px); if (!E || !E.fr[j]) { PEZ_OBRA.n = 0; PEZ_OBRA.t = -2; spritePez(id, T, px, j); CARGA.extra = true; } }
+  }
+  const spr = spritePez(id, T, px, i);
+  const inc = incPez(c);
+  if (inc) ctx.rotate(inc);
+  const k = S.esc || 1.15;   // algo mayor que el dibujo: la silueta de antes ocupaba más
+  ctx.drawImage(spr, K.x * T * k, K.y * T * k, K.w * T * k, K.h * T * k);
+}
+
+/* v327 · PULPO COMÚN A OTRO NIVEL (Octopus vulgaris). Manto con piel rugosa: manchas oscuras en retícula, motas
+   blancas, papilas con brillo y arrugas; ojo sobre su abultamiento con el iris dorado y la pupila horizontal, la
+   «ceja» de papilas encima y el sifón. Brazos que se afinan hasta la punta, enroscada, con las ventosas pálidas a la
+   vista en los que se doblan, y la membrana (el «paraguas») entre sus bases.
+   Mismo comportamiento que antes: posado en la roca, camuflado con su color; si te acercas, tinta y chorro con el
+   manto por delante y los brazos detrás.
+   Rendimiento: el manto (con todo su detalle) es un sprite por postura, y su versión camuflada otro por tramo de
+   40 m (el color de la roca cambia con la profundidad); los brazos, en vivo (8 formas de ~12 puntos: suelen verse
+   uno o dos pulpos). */
+const CACHE_PULPO = new Map();
+const CAJA_PULPO = { posado: { x: -0.36, y: -0.6, w: 0.72, h: 0.74 }, chorro: { x: -0.2, y: -0.24, w: 0.76, h: 0.48 } };
+function rgbPulpo(c) {   // '#rrggbb' o 'rgb(r,g,b)' → [r, g, b]
+  if (c[0] === '#') return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  return c.replace(/[^\d,]/g, '').split(',').slice(0, 3).map(Number);
+}
+const mezclaRgb = (a, b, t) => `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+// Silueta del manto y la cabeza (la misma para la versión de color y la camuflada)
+function siluetaPulpo(pose, T) {
+  const p = new Path2D(), q = (x, y) => [x * T, y * T];
+  if (pose === 'posado') {   // manto en forma de saco, inclinado hacia la roca, sobre la cabeza que mira al agua
+    p.moveTo(...q(0.17, 0.03));
+    p.bezierCurveTo(...q(0.2, -0.05), ...q(0.17, -0.12), ...q(0.1, -0.15));
+    p.bezierCurveTo(...q(0.12, -0.3), ...q(0.06, -0.52), ...q(-0.12, -0.54));
+    p.bezierCurveTo(...q(-0.3, -0.55), ...q(-0.34, -0.36), ...q(-0.26, -0.2));
+    p.bezierCurveTo(...q(-0.2, -0.08), ...q(-0.14, 0.0), ...q(-0.1, 0.05));
+    p.bezierCurveTo(...q(-0.02, 0.09), ...q(0.12, 0.09), ...q(0.17, 0.03));
+  } else {   // chorro: manto alargado por delante (hacia +x), la cabeza detrás, donde nacen los brazos
+    p.moveTo(...q(-0.12, -0.08));
+    p.bezierCurveTo(...q(-0.02, -0.15), ...q(0.08, -0.17), ...q(0.25, -0.15));
+    p.bezierCurveTo(...q(0.44, -0.13), ...q(0.53, -0.06), ...q(0.53, 0.0));
+    p.bezierCurveTo(...q(0.53, 0.07), ...q(0.43, 0.12), ...q(0.25, 0.13));
+    p.bezierCurveTo(...q(0.08, 0.14), ...q(-0.04, 0.12), ...q(-0.12, 0.07));
+    p.quadraticCurveTo(...q(-0.16, 0.0), ...q(-0.12, -0.08));
+  }
+  return p;
+}
+function spritePulpo(pose, T, px, e, roca) {   // roca = null: con sus colores; si no, la versión camuflada
+  const k = pose + '|' + T + '|' + px + '|' + (roca || ''); let spr = CACHE_PULPO.get(k);
+  if (spr) return spr;
+  if (CACHE_PULPO.size > 30) CACHE_PULPO.clear();
+  if (typeof prfEvento === 'function') prfEvento('pulpo nuevo');
+  const K = CAJA_PULPO[pose]; spr = document.createElement('canvas');
+  spr.width = Math.max(2, Math.ceil(K.w * T * px)); spr.height = Math.max(2, Math.ceil(K.h * T * px));
+  const g = spr.getContext('2d'); g.scale(px, px); g.translate(-K.x * T, -K.y * T); g.lineCap = 'round'; g.lineJoin = 'round';
+  const q = (x, y) => [x * T, y * T], rnd = azarPez(roca ? 5150 : 4242), sil = siluetaPulpo(pose, T), res = px * T, T6 = 6.283;
+  const posado = pose === 'posado';
+  // ojo y sifón (en coordenadas de la postura)
+  const OJ = posado ? { x: 0.115, y: -0.075 } : { x: -0.04, y: -0.07 };
+  const base = roca ? rgbPulpo(roca) : null;
+  // --- piel: degradado (más oscura arriba), con la luz de lado
+  const gr = posado ? g.createLinearGradient(-0.3 * T, -0.55 * T, 0.15 * T, 0.08 * T) : g.createLinearGradient(0, -0.17 * T, 0, 0.14 * T);
+  if (!base) { gr.addColorStop(0, '#6e2818'); gr.addColorStop(0.45, '#a5482f'); gr.addColorStop(0.8, '#c06a4b'); gr.addColorStop(1, '#d99579'); }
+  else { gr.addColorStop(0, mezclaRgb(base, [0, 0, 0], 0.25)); gr.addColorStop(0.6, mezclaRgb(base, [0, 0, 0], 0.05)); gr.addColorStop(1, mezclaRgb(base, [255, 255, 255], 0.12)); }
+  g.fillStyle = gr; g.fill(sil);
+  g.save(); g.clip(sil);
+  // manchas oscuras en retícula (el dibujo de camuflaje del pulpo común); en la versión camuflada, el moteado de la roca
+  const bx0 = posado ? -0.34 : -0.16, bx1 = posado ? 0.2 : 0.54, by0 = posado ? -0.56 : -0.18, by1 = posado ? 0.1 : 0.15;
+  for (let i = 0; i < 46; i++) {
+    const cx = bx0 + rnd() * (bx1 - bx0), cy = by0 + rnd() * (by1 - by0), r = (0.018 + rnd() * 0.03) * T;
+    g.fillStyle = base ? (rnd() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,255,255,.08)') : `rgba(60,16,8,${0.14 + rnd() * 0.16})`;
+    g.beginPath(); for (let j = 0; j < 7; j++) { const a = j / 7 * T6, rr = r * (0.6 + 0.6 * rnd()); g[j ? 'lineTo' : 'moveTo'](cx * T + Math.cos(a) * rr, cy * T + Math.sin(a) * rr); } g.closePath(); g.fill();
+  }
+  if (!base) {   // motas blancas (Octopus vulgaris las enseña cuando está tranquilo)
+    g.fillStyle = 'rgba(240,215,195,.45)';
+    for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(...q(bx0 + rnd() * (bx1 - bx0), by0 + rnd() * (by1 - by0)), (0.008 + rnd() * 0.01) * T, 0, T6); g.fill(); }
+  }
+  // papilas: granitos con su brillo arriba y su sombra abajo
+  if (res > 60) for (let i = 0; i < 70; i++) {
+    const x = (bx0 + rnd() * (bx1 - bx0)) * T, y = (by0 + rnd() * (by1 - by0)) * T, r = (0.006 + rnd() * 0.007) * T;
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.arc(x + r * 0.3, y + r * 0.4, r, 0, T6); g.fill();
+    g.fillStyle = base ? 'rgba(255,255,255,.12)' : 'rgba(255,200,170,.3)'; g.beginPath(); g.arc(x - r * 0.25, y - r * 0.3, r * 0.75, 0, T6); g.fill();
+  }
+  // arrugas del manto
+  g.strokeStyle = 'rgba(40,10,4,.25)'; g.lineWidth = 0.008 * T;
+  for (let i = 0; i < 6; i++) { const y = by0 + 0.1 + i * 0.07; g.beginPath(); if (posado) { g.moveTo(...q(-0.28 + i * 0.01, y)); g.quadraticCurveTo(...q(-0.1, y - 0.03), ...q(0.06 - i * 0.01, y + 0.01)); } else { g.moveTo(...q(0.05 + i * 0.07, -0.13)); g.quadraticCurveTo(...q(0.09 + i * 0.07, 0.0), ...q(0.05 + i * 0.07, 0.11)); } g.stroke(); }
+  // volumen: brillo en el lomo del manto y sombra abajo
+  const vol = posado ? g.createRadialGradient(-0.16 * T, -0.42 * T, 0.02 * T, -0.1 * T, -0.25 * T, 0.38 * T) : g.createRadialGradient(0.3 * T, -0.08 * T, 0.02 * T, 0.2 * T, 0, 0.4 * T);
+  vol.addColorStop(0, 'rgba(255,230,210,.28)'); vol.addColorStop(0.5, 'rgba(255,230,210,0)'); vol.addColorStop(1, 'rgba(10,0,0,.3)');
+  g.fillStyle = vol; g.fill(sil);
+  g.restore();
+  g.strokeStyle = 'rgba(30,8,4,.4)'; g.lineWidth = 0.008 * T; g.stroke(sil);
+  // --- sifón (embudo por donde sale el chorro), bajo el ojo
+  const sf = posado ? [0.16, 0.02, 0.3] : [-0.1, 0.06, 3.0];
+  g.save(); g.translate(...q(sf[0], sf[1])); g.rotate(sf[2]);
+  g.fillStyle = base ? mezclaRgb(base, [0, 0, 0], 0.15) : '#9a4a33'; g.beginPath(); g.ellipse(0.03 * T, 0, 0.045 * T, 0.02 * T, 0, 0, T6); g.fill();
+  g.fillStyle = 'rgba(30,6,2,.6)'; g.beginPath(); g.ellipse(0.07 * T, 0, 0.008 * T, 0.013 * T, 0, 0, T6); g.fill();
+  g.restore();
+  // --- ojo sobre su abultamiento, con la «ceja» de papilas
+  const [ox, oy] = q(OJ.x, OJ.y), r = 0.038 * T;
+  g.fillStyle = base ? mezclaRgb(base, [255, 255, 255], 0.1) : '#c47454'; g.beginPath(); g.ellipse(ox, oy, r * 1.55, r * 1.35, 0, 0, T6); g.fill();
+  g.fillStyle = 'rgba(40,10,4,.35)'; g.beginPath(); g.ellipse(ox, oy + r * 0.2, r * 1.55, r * 1.35, 0, 0.2, 2.9); g.fill();
+  const gi = g.createRadialGradient(ox, oy, r * 0.2, ox, oy, r); gi.addColorStop(0, '#f2d27a'); gi.addColorStop(1, '#a4741e');
+  g.fillStyle = gi; g.beginPath(); g.arc(ox, oy, r, 0, T6); g.fill();
+  g.fillStyle = '#0a0606'; g.beginPath(); g.ellipse(ox, oy, r * 0.72, r * 0.24, 0, 0, T6); g.fill();   // pupila horizontal
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(ox + r * 0.35, oy - r * 0.45, r * 0.18, 0, T6); g.fill();
+  g.fillStyle = base ? mezclaRgb(base, [0, 0, 0], 0.2) : '#7c3422';   // papilas sobre el ojo (los «cuernos» del pulpo común)
+  for (const [dx, h] of [[-0.6, 1.0], [0.1, 1.5], [0.7, 0.9]]) { g.beginPath(); g.moveTo(ox + dx * r - r * 0.35, oy - r * 1.1); g.lineTo(ox + dx * r, oy - r * (1.25 + 0.5 * h)); g.lineTo(ox + dx * r + r * 0.35, oy - r * 1.1); g.closePath(); g.fill(); }
+  CACHE_PULPO.set(k, spr); return spr;
+}
+// Un brazo: línea media que se va curvando (más en la punta, que se enrosca), ancho que se afina y ventosas pálidas
+function brazoPulpo(x0, y0, ang, largo, curva, rizo, w0, col, ventosas, T, E) {
+  const n = 13, izq = [], der = [], cen = [];
+  let x = x0, y = y0, a = ang;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, w = w0 * (1 - 0.86 * u);
+    cen.push([x, y, a, w]);
+    izq.push([x + Math.cos(a - 1.571) * w, y + Math.sin(a - 1.571) * w]); der.push([x + Math.cos(a + 1.571) * w, y + Math.sin(a + 1.571) * w]);
+    const t = u > 0.6 ? (u - 0.6) / 0.4 : 0;
+    a += (curva + rizo * t * t * 3) / n; x += Math.cos(a) * largo / n; y += Math.sin(a) * largo / n;
+  }
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(izq[0][0], izq[0][1]);
+  for (let i = 1; i <= n; i++) ctx.lineTo(izq[i][0], izq[i][1]);
+  for (let i = n; i >= 0; i--) ctx.lineTo(der[i][0], der[i][1]);
+  ctx.closePath(); ctx.fill();
+  if (ventosas && E * T > 40) {   // ventosas en el borde de dentro de la curva (se ven donde el brazo se dobla)
+    const lado = rizo > 0 ? 1 : -1; ctx.fillStyle = 'rgba(236,196,176,.6)'; ctx.beginPath();
+    for (let i = 2; i < n; i++) for (const h of [0, 0.5]) {
+      const j = Math.min(n, i + h), [cx, cy, a2, w] = cen[Math.floor(j)]; const r = w * 0.26; if (r * E < 0.5) break;
+      const ex = cx + Math.cos(a2 + 1.571 * lado) * w * 0.72 + (h ? Math.cos(a2) * largo / n * 0.5 : 0), ey = cy + Math.sin(a2 + 1.571 * lado) * w * 0.72 + (h ? Math.sin(a2) * largo / n * 0.5 : 0);
+      ctx.moveTo(ex + r, ey); ctx.arc(ex, ey, r, 0, 6.283); }
+    ctx.fill();
+  }
+  // brillo húmedo a lo largo del brazo
+  if (E * T > 30) { ctx.strokeStyle = 'rgba(255,220,200,.16)'; ctx.lineWidth = w0 * 0.25; ctx.beginPath(); ctx.moveTo(izq[1][0], izq[1][1]); for (let i = 2; i < n - 2; i++) ctx.lineTo((izq[i][0] * 2 + cen[i][0]) / 3, (izq[i][1] * 2 + cen[i][1]) / 3); ctx.stroke(); }
+}
+function dibujarPulpo(c, sx, sy, E) {
+  const e = c.e, T = e.tam, f = c.fase;
+  const tramo = Math.round(c.y / 40) * 40, roca = colorTabla(BAL.agua.coloresRoca, tramo), camo = clamp(c.camo || 0, 0, 1);
+  const cP = rgbPulpo('#a24a31'), cL = rgbPulpo('#74301f'), cR = rgbPulpo(roca);
+  const colBr = mezclaRgb(cP, cR, camo), colLejos = mezclaRgb(cL, cR.map(v => v * 0.8), camo);
+  ctx.save(); ctx.translate(sx(c.x), sy(c.y)); ctx.scale(E, E); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const posado = c.estado === 'patrulla' || c.estado === 'posarse' && Math.abs(c.vx) < 0.5;
+  let pose;
+  if (posado) {
+    const D = -(c.lado || 1); ctx.scale(D, 1); pose = 'posado';   // mirando al agua
+    // membrana entre las bases de los brazos
+    ctx.fillStyle = mezclaRgb(cL, cR, camo); ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.ellipse(0.0, 0.08 * T, 0.2 * T, 0.09 * T, 0.2, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1;
+    // brazos: los de atrás (más oscuros) y los de delante; se extienden sobre la roca y las puntas se enroscan despacio
+    for (const atras of [true, false]) for (let k = 0; k < 8; k++) {
+      if ((k % 2 === 0) !== atras) continue;
+      // abanico de brazos: del agua (abajo, algo hacia fuera) a la roca (arriba y atrás), pegados a ella
+      const a0 = 1.05 + k * 0.3, l = T * (0.5 + 0.1 * Math.sin(k * 1.7)), sway = Math.sin(f + k * 0.9) * 0.3;
+      brazoPulpo((0.02 - k * 0.012) * T, (0.05 - k * 0.004) * T, a0, l, (k < 3 ? -0.5 : 0.7) + sway, (k % 3 === 0 ? -1 : 1) * (1.8 + 0.7 * Math.sin(f * 0.7 + k)), 0.068 * T, atras ? colLejos : colBr, !atras, T, E);
+    }
+  } else {
+    ctx.rotate(Math.atan2(c.vy, c.vx)); pose = 'chorro';   // el manto va delante, en la dirección del chorro
+    if (c.vx < 0) ctx.scale(1, -1);   // hacia la izquierda, sin ponerse boca abajo (el ojo siempre arriba)
+    for (const atras of [true, false]) for (let k = 0; k < 8; k++) {
+      if ((k % 2 === 0) !== atras) continue;
+      const off = (k - 3.5) * 0.016 * T, ond = Math.sin(f - k * 0.6) * 0.35;   // haz de brazos detrás del manto, ondulando
+      brazoPulpo(-0.06 * T, off, Math.PI + off / T * 0.9, T * (0.7 + 0.06 * Math.sin(k * 2.1)), ond * 0.7, -ond, 0.05 * T, atras ? colLejos : colBr, false, T, E);
+    }
+  }
+  // manto: sprite con sus colores y, encima, el camuflado con el color de la roca
+  const K = CAJA_PULPO[pose], px = pxCacheZoom(ctx.getTransform());
+  ctx.drawImage(spritePulpo(pose, T, px, e, null), K.x * T, K.y * T, K.w * T, K.h * T);
+  if (camo > 0.02) { ctx.globalAlpha = camo; ctx.drawImage(spritePulpo(pose, T, px, e, roca), K.x * T, K.y * T, K.w * T, K.h * T); ctx.globalAlpha = 1; }
+  ctx.restore();
+}
+
+// v328 · Gamba roja abisal, de perfil (cabeza hacia +x). ph = fase de su ciclo: los pleópodos baten en ola de atrás
+// adelante y las antenas ondean despacio.
+function pintarGamba(g, T, ph, res) {
+  const q = (x, y) => [x * T, y * T], T6 = 6.283, det = res > 50, rnd = azarPez(733);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  // línea media del abdomen: la «joroba» en el tercer segmento
+  const segs = [0.08, -0.02, -0.11, -0.19, -0.26, -0.32, -0.38];   // bordes de los segmentos (x)
+  const cy = x => 0.0 + 0.05 * Math.pow(Math.max(0, -x - 0.05) / 0.33, 1.6) - 0.02 * Math.sin(Math.min(1, Math.max(0, -x / 0.2)) * 3.14);
+  const alto = x => 0.095 - 0.13 * Math.max(0, -x);   // medio alto (se afina hacia la cola)
+  // --- antenas (detrás de todo): dos larguísimas echadas hacia atrás, y las anténulas cortas hacia delante
+  const onda = Math.sin(ph) * 0.03;
+  g.strokeStyle = 'rgba(215,70,55,.75)'; g.lineWidth = Math.max(0.006 * T, 0.6 * T / res);
+  for (const [dy, k] of [[0, 1], [0.02, 0.9]]) {
+    g.beginPath(); g.moveTo(...q(0.36, -0.02 + dy));
+    g.bezierCurveTo(...q(0.3, -0.2 - dy), ...q(-0.2, -0.3 + onda * k), ...q(-1.08 * k, -0.16 + onda * 2 * k)); g.stroke();
+  }
+  g.lineWidth = Math.max(0.005 * T, 0.5 * T / res);
+  for (const dy of [0, 0.015]) { g.beginPath(); g.moveTo(...q(0.37, -0.03 + dy)); g.quadraticCurveTo(...q(0.48, -0.1 - dy), ...q(0.6, -0.08 + onda - dy)); g.stroke(); }
+  // --- patas de andar (pereiópodos): finas y largas, colgando bajo el caparazón
+  g.strokeStyle = 'rgba(200,60,48,.8)'; g.lineWidth = Math.max(0.006 * T, 0.6 * T / res);
+  for (let i = 0; i < 5; i++) { const x = 0.3 - i * 0.05, sw = 0.02 * Math.sin(ph + i * 0.6);
+    g.beginPath(); g.moveTo(...q(x, 0.08)); g.quadraticCurveTo(...q(x - 0.02, 0.17), ...q(x - 0.06 + sw, 0.22 + i * 0.008)); g.stroke(); }
+  // --- pleópodos: cinco pares de patas de nadar bajo el abdomen, batiendo en ola (metacrónica)
+  for (let i = 0; i < 5; i++) {
+    const x = 0.04 - i * 0.075, b = Math.sin(ph * 1 - i * 0.9), y0 = cy(x) + alto(x) * 0.9;
+    const L = 0.085 - i * 0.008, a = 0.9 + 0.55 * b;   // ángulo: hacia atrás al empujar, hacia delante al recuperar
+    g.strokeStyle = 'rgba(214,78,62,.85)'; g.lineWidth = 0.008 * T;
+    g.beginPath(); g.moveTo(...q(x, y0)); const ex = x - Math.cos(a) * L, ey = y0 + Math.sin(a) * L; g.lineTo(...q(ex, ey)); g.stroke();
+    if (det) { g.strokeStyle = 'rgba(240,140,120,.45)'; g.lineWidth = 0.004 * T; g.beginPath();   // sedas (los pelillos que hacen de remo)
+      for (let j = 1; j <= 3; j++) { const u = j / 4, px = x + (ex - x) * u, py = y0 + (ey - y0) * u; g.moveTo(...q(px, py)); g.lineTo(...q(px - 0.02, py + 0.006)); } g.stroke(); }
+  }
+  // --- abanico de la cola (telson y urópodos), translúcido
+  const xc = -0.38, yc = cy(xc), ab = 1 + 0.08 * Math.sin(ph);
+  g.save(); g.translate(...q(xc, yc)); g.rotate(0.18);
+  for (const [dy, l, a] of [[-0.05 * ab, 0.19, -0.38], [0.05 * ab, 0.19, 0.38], [0, 0.21, 0]]) {
+    g.save(); g.rotate(a * 0.6); const p = new Path2D(); p.moveTo(0, -0.012 * T); p.quadraticCurveTo(-l * 0.5 * T, -0.05 * T, -l * T, dy * T * 0.4); p.quadraticCurveTo(-l * 0.5 * T, 0.05 * T, 0, 0.012 * T); p.closePath();
+    g.fillStyle = a ? 'rgba(220,80,62,.75)' : 'rgba(200,52,40,.92)'; g.fill(p); g.strokeStyle = 'rgba(110,16,12,.6)'; g.lineWidth = 0.005 * T; g.stroke(p); g.restore();
+  }
+  g.restore();
+  // --- abdomen: una sola pieza con la «joroba» arriba, las pleuras (placas laterales) en festón abajo y las juntas de
+  //     los segmentos como arcos (cada placa monta sobre la siguiente)
+  const ab0 = 0.07, ab1 = -0.385, N = 14, arr = [], aba = [];
+  for (let i = 0; i <= N; i++) { const x = ab0 + (ab1 - ab0) * i / N; arr.push(q(x, cy(x) - alto(x) * (1 + 0.18 * Math.sin(Math.min(1, i / N * 1.6) * 3.14)))); }
+  const abd = new Path2D(); curvaPez(abd, arr, true);
+  for (let i = segs.length - 1; i > 0; i--) {   // de la cola a la cabeza, por abajo: un festón por segmento
+    const xa = segs[i], xb = segs[i - 1], xm = (xa + xb) / 2;
+    if (i === segs.length - 1) abd.lineTo(...q(xa, cy(xa) + alto(xa) * 0.9));
+    abd.quadraticCurveTo(...q(xm, cy(xm) + alto(xm) * 1.25), ...q(xb, cy(xb) + alto(xb) * 0.95));
+  }
+  abd.closePath();
+  const ga = g.createLinearGradient(0, -0.12 * T, 0, 0.14 * T);
+  ga.addColorStop(0, '#93150f'); ga.addColorStop(0.35, '#d23c2b'); ga.addColorStop(0.7, '#e8705a'); ga.addColorStop(1, '#f2a48e');
+  g.fillStyle = ga; g.fill(abd);
+  g.save(); g.clip(abd);
+  g.strokeStyle = 'rgba(100,12,8,.5)'; g.lineWidth = 0.006 * T;
+  for (let i = 1; i < segs.length - 1; i++) { const x = segs[i]; g.beginPath(); g.moveTo(...q(x + 0.01, cy(x) - alto(x) * 1.3)); g.quadraticCurveTo(...q(x - 0.025, cy(x)), ...q(x + 0.005, cy(x) + alto(x) * 1.3)); g.stroke(); }
+  g.strokeStyle = 'rgba(255,205,190,.35)'; g.lineWidth = 0.008 * T; g.beginPath(); curvaPez(g, arr.map(([x, y]) => [x, y + 0.022 * T]), true); g.stroke();   // brillo del lomo
+  if (det) { g.fillStyle = 'rgba(120,14,10,.3)'; for (let i = 0; i < 14; i++) { const x = ab0 + (ab1 - ab0) * rnd(); g.beginPath(); g.arc(...q(x, cy(x) + (rnd() - 0.5) * alto(x)), (0.003 + rnd() * 0.005) * T, 0, T6); g.fill(); } }
+  g.restore();
+  g.strokeStyle = 'rgba(90,10,8,.55)'; g.lineWidth = 0.006 * T; g.stroke(abd);
+  // --- caparazón (cefalotórax) con el rostro largo y aserrado
+  const cap = new Path2D(); cap.moveTo(...q(0.05, -0.09));
+  cap.bezierCurveTo(...q(0.12, -0.13), ...q(0.24, -0.13), ...q(0.32, -0.1));
+  cap.lineTo(...q(0.36, -0.08)); cap.quadraticCurveTo(...q(0.4, -0.02), ...q(0.37, 0.04));
+  cap.bezierCurveTo(...q(0.3, 0.095), ...q(0.15, 0.105), ...q(0.05, 0.09)); cap.quadraticCurveTo(...q(0.02, 0.0), ...q(0.05, -0.09)); cap.closePath();
+  const gc = g.createLinearGradient(0, -0.11 * T, 0, 0.085 * T); gc.addColorStop(0, '#8e140f'); gc.addColorStop(0.4, '#d23a2a'); gc.addColorStop(0.8, '#ea7a62'); gc.addColorStop(1, '#f4ae98');
+  g.fillStyle = gc; g.fill(cap);
+  g.save(); g.clip(cap);
+  if (det) { g.fillStyle = 'rgba(120,14,10,.35)'; for (let i = 0; i < 18; i++) { g.beginPath(); g.arc(...q(0.08 + rnd() * 0.28, -0.08 + rnd() * 0.14), (0.004 + rnd() * 0.006) * T, 0, T6); g.fill(); } }   // cromatóforos
+  g.strokeStyle = 'rgba(90,10,8,.4)'; g.lineWidth = 0.006 * T; g.beginPath(); g.moveTo(...q(0.12, -0.09)); g.quadraticCurveTo(...q(0.2, -0.02), ...q(0.14, 0.07)); g.stroke();   // surco del caparazón
+  g.fillStyle = 'rgba(255,220,205,.22)'; g.beginPath(); g.ellipse(...q(0.2, -0.07), 0.12 * T, 0.018 * T, -0.05, 0, T6); g.fill();   // brillo
+  g.restore();
+  g.strokeStyle = 'rgba(90,10,8,.55)'; g.lineWidth = 0.006 * T; g.stroke(cap);
+  // rostro: espina larga hacia delante y arriba, con dientes en el borde de arriba
+  g.fillStyle = '#c42c20'; g.beginPath(); g.moveTo(...q(0.28, -0.11)); g.quadraticCurveTo(...q(0.45, -0.115), ...q(0.62, -0.125)); g.lineTo(...q(0.4, -0.075)); g.closePath(); g.fill();
+  if (det) { g.beginPath(); for (let i = 0; i < 6; i++) { const x = 0.34 + i * 0.045, y = -0.108 - (x - 0.3) * 0.05; g.moveTo(...q(x, y)); g.lineTo(...q(x + 0.012, y - 0.018)); g.lineTo(...q(x + 0.024, y - 0.002)); } g.fill(); }
+  // ojo negro en su pedúnculo, con brillo
+  g.fillStyle = '#b2261b'; g.beginPath(); g.ellipse(...q(0.36, -0.045), 0.03 * T, 0.018 * T, -0.3, 0, T6); g.fill();
+  g.fillStyle = '#0b0606'; g.beginPath(); g.arc(...q(0.385, -0.05), 0.028 * T, 0, T6); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(...q(0.392, -0.06), 0.008 * T, 0, T6); g.fill();
+}
+
 function dibujarMedusa(c, T) {
   const e = c.e, luna = e.id === 'medusa', ph = c.fase * 1.6, pulso = 1 + 0.12 * Math.sin(ph), K = CAJA_MEDUSA[e.id];
   const px = pxCacheZoom(ctx.getTransform()), spr = spriteMedusa(e.id, T, px);
@@ -26689,6 +27318,7 @@ function dibujarCriatura(c, sx, sy, E) {
   if (e.pulpo) { ctx.restore(); dibujarPulpo(c, sx, sy, E); return; }
   if (e.sifonoforo) { ctx.restore(); dibujarSifonoforo(c, sx, sy, E); return; }
   if (e.rara) { DIBUJO_RARA[e.id](ctx, c, T, inm ? inm.t : 0); ctx.restore(); return; }   // v198
+  if (ESPECIE_PEZ[e.id]) { dibujarPez(c, T); ctx.restore(); return; }   // v327: peces de poca profundidad en sprites
   if (e.id === 'delfin') {
     // v170: delfín mular de perfil, con más anatomía y movimiento. Contorno suave (curvas que pasan por puntos medidos
     // sobre fotos de perfil), melón abultado y hocico corto con su pliegue, boca en «sonrisa», ojo con la franja oscura
@@ -26713,8 +27343,8 @@ function dibujarCriatura(c, sx, sy, E) {
     const P = (x, y) => [x * T, y * T * kb + fl(x * T)];   // contorno: el cuerpo es casi redondo, de canto mide casi lo mismo
     const Q = (x, y) => [x * T, y * T * rc + fl(x * T)];   // lo que va pegado a la piel gira con ella (ojo, boca, aletas, marcas)
     const enPiel = (x, y, f) => { const [ax, ay] = Q(x, y); ctx.save(); ctx.translate(ax, ay); ctx.scale(1, ry); f(); ctx.restore(); };
-    const arriba = [[0.62, 0.012], [0.56, -0.004], [0.51, -0.02], [0.47, -0.06], [0.4, -0.09], [0.28, -0.112], [0.12, -0.122], [-0.02, -0.118], [-0.16, -0.095], [-0.28, -0.058], [-0.4, -0.028], [-0.5, -0.012]];
-    const abajo = [[-0.5, 0.01], [-0.4, 0.02], [-0.28, 0.04], [-0.14, 0.07], [0.02, 0.095], [0.18, 0.1], [0.32, 0.085], [0.44, 0.055], [0.52, 0.032], [0.58, 0.024], [0.62, 0.016]];
+    const arriba = [[0.6, 0.016], [0.575, 0.004], [0.545, -0.004], [0.515, -0.012], [0.498, -0.038], [0.482, -0.07], [0.448, -0.096], [0.39, -0.11], [0.28, -0.12], [0.12, -0.123], [-0.02, -0.118], [-0.16, -0.095], [-0.28, -0.058], [-0.4, -0.028], [-0.5, -0.012]];   // v328: melón abultado y hocico corto
+    const abajo = [[-0.5, 0.01], [-0.4, 0.02], [-0.28, 0.04], [-0.14, 0.07], [0.02, 0.095], [0.18, 0.1], [0.32, 0.086], [0.42, 0.064], [0.49, 0.044], [0.55, 0.034], [0.59, 0.028], [0.612, 0.022], [0.6, 0.016]];
     const curva = (p, pts, mover) => {   // curva suave que pasa por todos los puntos (Catmull-Rom convertida a Bézier)
       const q = pts.map(([x, y]) => P(x, y));
       if (mover) p.moveTo(q[0][0], q[0][1]); else p.lineTo(q[0][0], q[0][1]);
@@ -26731,6 +27361,8 @@ function dibujarCriatura(c, sx, sy, E) {
       ctx.quadraticCurveTo(-0.085 * T, -0.004 * T, -0.1 * T, 0);                              // escotadura
       ctx.quadraticCurveTo(-0.085 * T, 0.004 * T, -0.13 * T, ab * T + 0.02 * T);               // lóbulo de abajo
       ctx.quadraticCurveTo(-0.05 * T, 0.014 * T + ab * 0.5 * T, 0.01 * T, 0.012 * T); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(16,24,30,.35)'; ctx.lineWidth = 0.005 * T; ctx.stroke();
+      ctx.strokeStyle = 'rgba(190,210,216,.25)'; ctx.lineWidth = 0.007 * T; ctx.beginPath(); ctx.moveTo(0, -0.012 * T); ctx.quadraticCurveTo(-0.05 * T, -0.014 * T - ab * 0.5 * T, -0.125 * T, -ab * T - 0.018 * T); ctx.stroke();   // v328: canto de ataque iluminado
       ctx.restore(); }
     // aleta pectoral del lado lejano (se asoma por debajo, más oscura)
     enPiel(0.27, 0.075, () => { ctx.rotate(0.55 + 0.08 * Math.sin(ph * 0.5));
@@ -26757,6 +27389,27 @@ function dibujarCriatura(c, sx, sy, E) {
       ctx.globalAlpha *= 0.85 * (1 - Math.abs(rc)); ctx.fillStyle = rs > 0 ? '#34424a' : '#dfe6e5'; ctx.fill(cuerpo); ctx.globalAlpha = c.salida ? Math.max(0, c.alfa) : 1;
     }
     if (ind.tono) { ctx.fillStyle = ind.tono > 0 ? `rgba(18,26,32,${0.14 * ind.tono})` : `rgba(230,238,240,${-0.12 * ind.tono})`; ctx.fill(cuerpo); }   // unos más oscuros, otros más claros
+    // v328 · Dibujo del mular: una capa dorsal más oscura (del melón a detrás de la dorsal, con el borde que baja en
+    // curva bajo la aleta), una franja clara que sube por el flanco hacia la dorsal y el vientre rosado-blanco. El borde
+    // de la capa se suaviza pintándola dos veces (una algo más ancha y más tenue): sin desenfoques, que cuestan.
+    if (Math.abs(rc) > 0.2) {
+      const capa = (d) => { const p = new Path2D(); p.moveTo(...Q(0.5, -0.03 + d)); p.bezierCurveTo(...Q(0.42, -0.07 + d), ...Q(0.3, -0.075 + d), ...Q(0.18, -0.07 + d));
+        p.bezierCurveTo(...Q(0.06, -0.065 + d), ...Q(0.0, -0.02 + d), ...Q(-0.1, -0.03 + d)); p.bezierCurveTo(...Q(-0.22, -0.04 + d), ...Q(-0.36, -0.015 + d), ...Q(-0.52, -0.005 + d));
+        p.lineTo(...Q(-0.52, -0.2)); p.lineTo(...Q(0.52, -0.2)); p.closePath(); return p; };
+      const ar = Math.abs(rc), lado = rc > 0;
+      ctx.fillStyle = `rgba(24,34,42,${0.2 * ar})`; ctx.fill(capa(lado ? 0.01 : -0.01)); ctx.fill(capa(lado ? -0.008 : 0.008));
+      if (E * T > 70) {   // lo fino, solo si el delfín se ve grande
+      // franja clara del flanco (sube en diagonal hacia la dorsal) y vientre algo rosado
+      ctx.fillStyle = `rgba(214,226,230,${0.16 * ar})`; ctx.beginPath(); ctx.moveTo(...Q(0.12, 0.05)); ctx.quadraticCurveTo(...Q(0.02, -0.01), ...Q(-0.08, -0.025));
+      ctx.quadraticCurveTo(...Q(-0.04, 0.02), ...Q(-0.02, 0.07)); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = `rgba(240,214,212,${0.14 * ar})`; ctx.beginPath(); ctx.ellipse(...Q(0.05, 0.085), 0.24 * T, 0.018 * T * ar, 0, 0, 6.283); ctx.fill();
+      // mandíbula de abajo y garganta, claras
+      ctx.fillStyle = `rgba(236,242,242,${0.24 * ar})`; ctx.beginPath(); ctx.ellipse(...Q(0.5, 0.042), 0.09 * T, 0.017 * T * ar, 0.12, 0, 6.283); ctx.fill();
+      // sombra bajo el pliegue del melón y luz sobre él (volumen de la frente)
+      ctx.fillStyle = `rgba(20,28,34,${0.22 * ar})`; ctx.beginPath(); ctx.ellipse(...Q(0.515, -0.004), 0.02 * T, 0.008 * T, -0.6, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `rgba(230,244,248,${0.14 * ar})`; ctx.beginPath(); ctx.ellipse(...Q(0.455, -0.07), 0.035 * T, 0.014 * T, -0.5, 0, 6.283); ctx.fill();
+      }
+    }
     ctx.lineCap = 'round';
     if (c.cria) {   // pliegues fetales: bandas claras verticales en el costado de las crías recién nacidas
       ctx.strokeStyle = `rgba(236,242,242,${0.17 * Math.abs(rc)})`; ctx.lineWidth = 0.016 * T; ctx.beginPath();
@@ -26782,33 +27435,24 @@ function dibujarCriatura(c, sx, sy, E) {
     ctx.strokeStyle = 'rgba(220,240,245,.22)'; ctx.lineWidth = 0.014 * T; ctx.beginPath();
     ctx.moveTo(...P(0.4, -0.078)); for (const [x, y] of [[0.28, -0.1], [0.12, -0.11], [-0.02, -0.106], [-0.16, -0.085], [-0.28, -0.05]]) ctx.lineTo(...P(x, y)); ctx.stroke();
     ctx.restore();
+    ctx.strokeStyle = 'rgba(16,24,30,.35)'; ctx.lineWidth = 0.006 * T; ctx.stroke(cuerpo);
     if (rs >= 0) dorsal();
     // aleta pectoral del lado cercano: barrida hacia atrás, se mueve un poco al nadar
     enPiel(0.3, 0.06, () => { ctx.rotate(0.42 + 0.1 * Math.sin(ph * 0.5 + 1));
       ctx.fillStyle = '#4b5a63'; ctx.beginPath(); ctx.moveTo(0.01 * T, -0.018 * T); ctx.quadraticCurveTo(-0.05 * T, -0.026 * T, -0.12 * T, 0.004 * T);
-      ctx.quadraticCurveTo(-0.07 * T, 0.02 * T, 0.01 * T, 0.018 * T); ctx.closePath(); ctx.fill(); });
+      ctx.quadraticCurveTo(-0.07 * T, 0.02 * T, 0.01 * T, 0.018 * T); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(16,24,30,.3)'; ctx.lineWidth = 0.004 * T; ctx.stroke();
+      ctx.strokeStyle = 'rgba(200,218,224,.3)'; ctx.lineWidth = 0.005 * T; ctx.beginPath(); ctx.moveTo(0.0, -0.016 * T); ctx.quadraticCurveTo(-0.05 * T, -0.024 * T, -0.115 * T, 0.002 * T); ctx.stroke(); });
     // cara: pliegue entre melón y hocico, boca en «sonrisa», franja del ojo, ojo con brillo y espiráculo
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(35,45,52,.55)'; ctx.lineWidth = 0.009 * T; ctx.beginPath(); ctx.moveTo(...Q(0.505, -0.02)); ctx.quadraticCurveTo(...Q(0.49, 0.0), ...Q(0.5, 0.016)); ctx.stroke();
-    ctx.strokeStyle = 'rgba(30,38,44,.7)'; ctx.lineWidth = 0.008 * T; ctx.beginPath(); ctx.moveTo(...Q(0.6, 0.017)); ctx.quadraticCurveTo(...Q(0.5, 0.03), ...Q(0.43, 0.012)); ctx.stroke();
+    ctx.strokeStyle = 'rgba(35,45,52,.55)'; ctx.lineWidth = 0.009 * T; ctx.beginPath(); ctx.moveTo(...Q(0.505, -0.016)); ctx.quadraticCurveTo(...Q(0.495, 0.0), ...Q(0.505, 0.012)); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,38,44,.7)'; ctx.lineWidth = 0.008 * T; ctx.beginPath(); ctx.moveTo(...Q(0.6, 0.019)); ctx.quadraticCurveTo(...Q(0.5, 0.028), ...Q(0.44, 0.012)); ctx.quadraticCurveTo(...Q(0.425, 0.006), ...Q(0.43, 0.0)); ctx.stroke();
     ctx.strokeStyle = 'rgba(45,58,66,.2)'; ctx.lineWidth = 0.012 * T; ctx.beginPath(); ctx.moveTo(...Q(0.405, -0.02)); ctx.quadraticCurveTo(...Q(0.36, 0.03), ...Q(0.3, 0.06)); ctx.stroke();
-    { const [ox, oy] = Q(0.41, -0.024), ar = Math.abs(rc); ctx.fillStyle = '#12181b'; ctx.beginPath(); ctx.ellipse(ox, oy, 0.016 * T, 0.012 * T * ar, 0, 0, 6.283); ctx.fill();
+    { const [ox, oy] = Q(0.41, -0.024), ar = Math.abs(rc);
+      ctx.fillStyle = 'rgba(205,218,222,.35)'; ctx.beginPath(); ctx.ellipse(ox, oy, 0.024 * T, 0.018 * T * ar, 0, 0, 6.283); ctx.fill();   // v328: párpado
+      ctx.fillStyle = '#12181b'; ctx.beginPath(); ctx.ellipse(ox, oy, 0.016 * T, 0.012 * T * ar, 0, 0, 6.283); ctx.fill();
       if (ar > 0.3) { ctx.fillStyle = 'rgba(240,250,255,.85)'; ctx.beginPath(); ctx.arc(ox + 0.005 * T, oy - 0.004 * T * ry, 0.0045 * T, 0, 6.283); ctx.fill(); } }
     enPiel(0.34, -0.104, () => { ctx.fillStyle = 'rgba(25,32,38,.7)'; ctx.beginPath(); ctx.ellipse(0, 0, 0.014 * T, 0.005 * T, -0.15, 0, 6.283); ctx.fill(); });
-  } else if (e.id === 'barracuda') {
-    // barracuda: cuerpo muy alargado y plateado, mandíbula inferior saliente, barras oscuras en el lomo, cola ahorquillada
-    const ry = T * 0.075;
-    ctx.fillStyle = e.color; ctx.beginPath(); ctx.ellipse(0, 0, T * 0.46, ry, 0, 0, 6.283); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(T * 0.4, -ry * 0.6); ctx.lineTo(T * 0.58, ry * 0.15); ctx.lineTo(T * 0.4, ry * 0.9); ctx.fill();   // hocico y mandíbula
-    ctx.fillStyle = 'rgba(240,248,250,.5)'; ctx.beginPath(); ctx.ellipse(0, ry * 0.4, T * 0.42, ry * 0.35, 0, 0, 6.283); ctx.fill();   // vientre brillante
-    ctx.strokeStyle = 'rgba(40,55,65,.6)'; ctx.lineWidth = T * 0.022; ctx.beginPath();
-    for (let i = -3; i <= 2; i++) { const x = i * T * 0.1; ctx.moveTo(x, -ry * 0.95); ctx.lineTo(x - T * 0.03, -ry * 0.1); ctx.lineTo(x, ry * 0.3); }
-    ctx.stroke();
-    ctx.fillStyle = e.aleta;
-    ctx.beginPath(); ctx.moveTo(T * 0.02, -ry); ctx.lineTo(T * 0.08, -ry * 2.2); ctx.lineTo(T * 0.13, -ry); ctx.fill();               // primera dorsal
-    ctx.beginPath(); ctx.moveTo(-T * 0.2, -ry * 0.8); ctx.lineTo(-T * 0.17, -ry * 1.8); ctx.lineTo(-T * 0.13, -ry * 0.8); ctx.fill(); // segunda dorsal
-    ctx.beginPath(); ctx.moveTo(-T * 0.42, 0); ctx.lineTo(-T * 0.58, -ry * 2 + ond * 0.3); ctx.lineTo(-T * 0.52, ond * 0.2); ctx.lineTo(-T * 0.58, ry * 2 + ond * 0.3); ctx.closePath(); ctx.fill();   // cola ahorquillada
-    ctx.fillStyle = '#10181c'; ctx.beginPath(); ctx.arc(T * 0.36, -ry * 0.2, T * 0.016, 0, 6.283); ctx.fill();
   } else if (e.id === 'medusa' || e.id === 'atolla') {
     dibujarMedusa(c, T);   // v313: campana en sprite con su latido, tentáculos y brazos en vivo
   } else if (e.id === 'tortuga') {
@@ -28102,46 +28746,6 @@ function mazasSobreSub(j, sx, sy, E) {
 }
 // Pulpo: posado = manto arriba y brazos curvados sobre la roca (mirando al agua); en chorro = manto por delante y
 // brazos juntos ondeando detrás. El camuflaje mezcla su color con el de la roca (camo 0 = rojo, 1 = casi invisible).
-function dibujarPulpo(c, sx, sy, E) {
-  const e = c.e, T = e.tam, f = c.fase;
-  const roca = colorTabla(BAL.agua.coloresRoca, c.y);
-  const pinta = (dib) => { ctx.fillStyle = e.color; ctx.strokeStyle = e.color; dib(); if (c.camo > 0.02) { ctx.save(); ctx.globalAlpha = c.camo; ctx.fillStyle = roca; ctx.strokeStyle = roca; dib(); ctx.restore(); } };
-  ctx.save(); ctx.translate(sx(c.x), sy(c.y)); ctx.scale(E, E); ctx.lineCap = 'round';
-  if (c.estado === 'patrulla' || c.estado === 'posarse' && Math.abs(c.vx) < 0.5) {
-    const D = -(c.lado || 1);   // hacia el agua
-    ctx.scale(D, 1);
-    pinta(() => {
-      ctx.lineWidth = T * 0.07;
-      for (let k = 0; k < 8; k++) {   // brazos: salen de debajo del manto y se curvan sobre la roca
-        const a = -0.9 + k * 0.32, l = T * (0.55 + 0.1 * Math.sin(k * 1.7));
-        ctx.beginPath(); ctx.moveTo(0, T * 0.05);
-        const cx1 = Math.cos(a + 1.2) * l * 0.6, cy1 = Math.sin(a + 1.2) * l * 0.6 + T * 0.1;
-        ctx.quadraticCurveTo(cx1, cy1, -T * 0.1 + Math.cos(a + 1.5 + Math.sin(f + k) * 0.25) * l, T * 0.15 + Math.sin(a + 1.5) * l * 0.7);
-        ctx.stroke();
-      }
-      ctx.beginPath(); ctx.ellipse(-T * 0.05, -T * 0.22, T * 0.2, T * 0.27, -0.35, 0, 6.283); ctx.fill();   // manto
-      ctx.beginPath(); ctx.ellipse(T * 0.08, -T * 0.02, T * 0.12, T * 0.1, 0, 0, 6.283); ctx.fill();        // cabeza
-    });
-    ctx.fillStyle = `rgba(232,180,154,${0.5 * (1 - c.camo)})`;   // manchas claras (desaparecen al camuflarse)
-    for (const [x, y] of [[-0.1, -0.3], [0.02, -0.15], [-0.15, -0.12]]) { ctx.beginPath(); ctx.arc(x * T, y * T, T * 0.03, 0, 6.283); ctx.fill(); }
-    ctx.fillStyle = '#f2e6c8'; ctx.beginPath(); ctx.arc(T * 0.12, -T * 0.06, T * 0.035, 0, 6.283); ctx.fill();
-    ctx.fillStyle = '#111'; ctx.fillRect(T * 0.1, -T * 0.07, T * 0.045, T * 0.016);   // pupila horizontal
-  } else {
-    ctx.rotate(Math.atan2(c.vy, c.vx));   // el manto va delante, en la dirección del chorro
-    pinta(() => {
-      ctx.lineWidth = T * 0.06;
-      for (let k = 0; k < 8; k++) {
-        const off = (k - 3.5) * T * 0.03;
-        ctx.beginPath(); ctx.moveTo(-T * 0.05, off);
-        for (let i = 1; i <= 6; i++) { const x = -T * 0.05 - i * T * 0.13, y = off * (1 + i * 0.15) + Math.sin(f - i * 0.9 + k) * T * 0.03 * i; ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
-      ctx.beginPath(); ctx.ellipse(T * 0.18, 0, T * 0.3, T * 0.15, 0, 0, 6.283); ctx.fill();
-    });
-    ctx.fillStyle = '#f2e6c8'; ctx.beginPath(); ctx.arc(-T * 0.02, -T * 0.08, T * 0.035, 0, 6.283); ctx.fill();
-  }
-  ctx.restore();
-}
 function actualizarBurbujas(dt) {
   const I = inm, s = I.sub, dir = s.derecha ? 1 : -1;
   const burbuja = (x, y, vy, r, vida) => I.burbujas.push({ x, y, vy, r, vida });
@@ -35133,11 +35737,31 @@ function dibujarMenu(tR) {
     const x = (p.x + Math.sin(t * 0.4 + p.f) * 0.004) * w, y = p.y * h, tam = (0.8 + p.z * 1.4) * d;
     c.fillStyle = `rgba(215,235,232,${0.15 + p.z * 0.35})`; c.fillRect(x, y, tam, tam);
   }
-  // banco de peces que cruza de vez en cuando (más claros arriba, siluetas oscuras abajo)
-  { const ciclo = 26, f = ((t + 9) % ciclo) / ciclo, xb = (-0.2 + f * 1.4) * w, yb = h * (0.25 + 0.08 * Math.sin(t * 0.2));
-    c.fillStyle = prof < 400 ? 'rgba(200,225,230,.55)' : 'rgba(5,15,22,.7)';
-    for (let k = 0; k < 9; k++) { const fx = xb - (k % 3) * 22 * d - Math.floor(k / 3) * 12 * d, fy = yb + Math.floor(k / 3) * 10 * d + Math.sin(t * 3 + k) * 2 * d;
-      c.beginPath(); c.ellipse(fx, fy, 6 * d, 2.2 * d, 0, 0, 6.283); c.fill(); c.beginPath(); c.moveTo(fx - 5 * d, fy); c.lineTo(fx - 10 * d, fy - 3 * d); c.lineTo(fx - 10 * d, fy + 3 * d); c.closePath(); c.fill(); } }
+  // Banco de peces que cruza de vez en cuando. v329 (pedido del autor): con los peces de verdad de la inmersión (los
+  // mismos sprites de 12 posturas, v327/v328), según la profundidad que se recorre: arriba, uno de los cardúmenes de
+  // la Fótica (amarillos, anthias, castañuelas, sargos o barracudas, uno distinto en cada pasada); a media agua, peces
+  // linterna; más hondo, gambas rojas. Van algo más lejos que el submarino (más pequeños y algo transparentes) y
+  // cada uno nada a su ritmo dentro del banco. Coste: un drawImage por pez.
+  { const ciclo = 30, n = Math.floor((t + 9) / ciclo), f = ((t + 9) % ciclo) / ciclo;
+    const hq0 = document.getElementById('menu-hueco').getBoundingClientRect();
+    const Es = Math.max(4, Math.min(w * 0.42 / 12, hq0.height * d * 0.62 / 4.2)), Ep = Es * 0.62;   // escala del submarino; el banco, más lejos
+    const id = prof < 260 ? ['amarillos', 'anthias', 'castanuelas', 'peces', 'barracuda'][n % 5] : prof < 700 ? 'linterna' : 'gambas';
+    const e = BAL.fauna.find(q => q.id === id);
+    if (e && typeof spritePez === 'function') {
+      if (!F.banco) { F.banco = []; for (let k = 0; k < 16; k++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()); F.banco.push({ dx: Math.cos(a) * r * 5.5, dy: Math.sin(a) * r * 1.8, ph: Math.random() * 6.283, v: 0.85 + Math.random() * 0.3 }); } }
+      const nP = id === 'barracuda' ? 10 : id === 'linterna' ? 7 : 16, T = e.tam, k = ESPECIE_PEZ[id].esc || 1.15, K = ESPECIE_PEZ[id].caja;
+      const px = Math.max(4, Math.round(Ep * k)), xb = (-0.15 + f * 1.3) * w, yb = h * (0.24 + 0.07 * Math.sin(t * 0.2));
+      PEZ_OBRA.t = -1e9 - tR; PEZ_OBRA.n = 0;   // en el menú no hay inmersión: el presupuesto de posturas nuevas se cuenta por fotograma
+      c.save(); c.globalAlpha = prof < 260 ? 0.9 : 0.75; c.imageSmoothingEnabled = true;
+      for (let i = 0; i < nP; i++) {
+        const B = F.banco[i], esp = id === 'barracuda' ? 1.6 : 1, ph = t * 5.5 * B.v + B.ph, u = ((ph % 6.283) + 6.283) % 6.283;
+        const spr = spritePez(id, T, px, Math.floor(u / 6.283 * PEZ_FRAMES) % PEZ_FRAMES);
+        const fx = xb + B.dx * Ep * T * esp + Math.sin(t * 0.7 + B.ph) * Ep * 0.3, fy = yb + B.dy * Ep * T * esp + Math.sin(t * 1.1 + B.ph * 2) * Ep * 0.2;
+        c.drawImage(spr, fx + K.x * T * k * Ep, fy + K.y * T * k * Ep, K.w * T * k * Ep, K.h * T * k * Ep);
+      }
+      c.restore();
+    }
+  }
   // el submarino, en el centro, con sus focos encendidos (cuanto más hondo, más se nota el haz)
   // el submarino ocupa el hueco libre entre el título y los botones (mide unos 12 × 4 m)
   const hq = document.getElementById('menu-hueco').getBoundingClientRect();
