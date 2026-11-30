@@ -2376,7 +2376,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v333</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v334</span></p>
     </div>
   </div>
 
@@ -11262,6 +11262,55 @@ const ESTILO_CHASIS = {
   ligero:      { casco: ['#eef1ee', '#c9d1d0', '#8e9a9b', '#2f3a3d'], joroba: ['#e2e7e5', '#9aa6a7'], gondola: ['#a9b4b5', '#3a4547'] },
   carguero:    { casco: ['#8fb57a', '#6a955a', '#44673b', '#172612'], joroba: ['#7ea56b', '#40613a'], gondola: ['#5d7f50', '#1b2b16'] },
   acorazado:   { casco: ['#8c969d', '#69737a', '#454e54', '#171c1f'], joroba: ['#7a858c', '#3f484e'], gondola: ['#5a646a', '#1c2226'] } };
+// v334 · La cesta del Módulo de Carga extra (la misma en el submarino y en el icono): bastidor de tubo pintado de amarillo
+// de seguridad (como los patines de carga de los ROV), con postes, travesaño y patín de abajo con la nariz levantada;
+// malla de rombos; dentro, una caja de muestras gris con su cierre, una caja naranja y una red con nódulos que asoma
+// por debajo. Remaches en las uniones, desgaste y óxido. x, y = esquina de arriba a la izquierda; u = tamaño de un
+// «punto» de dibujo (1/32 en el submarino, en metros; 1 en el icono, en unidades de 64).
+function cestaCargaSub(c, x, y, w, h, u) {
+  const t = h * 0.12;   // grueso del tubo del bastidor
+  c.save();
+  // sombra que hace sobre lo de detrás
+  c.fillStyle = 'rgba(0,6,8,.35)'; rr(c, x + w * 0.03, y + h * 0.1, w, h, t); c.fill();
+  // fondo oscuro (el interior)
+  c.fillStyle = '#0b1315'; rr(c, x, y, w, h, t); c.fill();
+  c.save(); rr(c, x, y, w, h, t); c.clip();
+  // lo que lleva dentro: caja de muestras gris con cierre, caja naranja y la red con nódulos
+  const yb = y + h - t * 1.4;
+  const caja = (cx0, ch, cw, col, tapa) => { const g = c.createLinearGradient(0, yb - ch, 0, yb); g.addColorStop(0, tapa); g.addColorStop(0.25, col); g.addColorStop(1, 'rgba(10,14,16,1)');
+    c.fillStyle = g; rr(c, cx0, yb - ch, cw, ch, ch * 0.08); c.fill(); c.fillStyle = 'rgba(255,245,220,.35)'; c.fillRect(cx0 + cw * 0.06, yb - ch + ch * 0.04, cw * 0.88, ch * 0.07); };
+  caja(x + w * 0.1, h * 0.52, w * 0.3, '#5d6a70', '#a7b4b9');
+  c.fillStyle = '#c9a24a'; c.fillRect(x + w * 0.23, yb - h * 0.42, w * 0.05, h * 0.09);   // cierre de la caja de muestras
+  caja(x + w * 0.43, h * 0.38, w * 0.2, '#c0571f', '#f08a3c');
+  c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(x + w * 0.47, yb - h * 0.25, w * 0.12, h * 0.05);   // su etiqueta
+  for (let i = 0; i < 7; i++) { const nx = x + w * (0.69 + (i % 4) * 0.065), ny = yb - h * (0.1 + Math.floor(i / 4) * 0.17) - (i % 2) * h * 0.03, r = h * (0.085 + (i % 3) * 0.012);
+    const g = c.createRadialGradient(nx - r * 0.3, ny - r * 0.3, r * 0.1, nx, ny, r); g.addColorStop(0, '#6a5a48'); g.addColorStop(1, '#1d1712'); c.fillStyle = g; c.beginPath(); c.arc(nx, ny, r, 0, 6.283); c.fill(); }   // nódulos en la red
+  // malla de rombos (hilo fino con su brillo)
+  const p = h * 0.2;
+  c.lineWidth = Math.max(h * 0.016, u === 1 ? 0.35 : 0.01);
+  for (let q = -w; q < w + h; q += p) { c.strokeStyle = 'rgba(8,14,16,.6)'; c.beginPath(); c.moveTo(x + q, y); c.lineTo(x + q + h, y + h); c.moveTo(x + q + h, y); c.lineTo(x + q, y + h); c.stroke(); }
+  c.lineWidth = Math.max(h * 0.009, u === 1 ? 0.25 : 0.006);
+  for (let q = -w; q < w + h; q += p) { c.strokeStyle = 'rgba(190,210,212,.45)'; c.beginPath(); c.moveTo(x + q + h * 0.02, y); c.lineTo(x + q + h * 1.02, y + h); c.moveTo(x + q + h * 1.02, y); c.lineTo(x + q + h * 0.02, y + h); c.stroke(); }
+  c.restore();
+  // bastidor amarillo: travesaño de arriba, patín de abajo y tres postes, con volumen (luz arriba)
+  const amar = (x0, y0, ww, hh, vert) => { const g = vert ? c.createLinearGradient(x0, 0, x0 + ww, 0) : c.createLinearGradient(0, y0, 0, y0 + hh);
+    g.addColorStop(0, '#7a5612'); g.addColorStop(0.25, '#f6cf5c'); g.addColorStop(0.55, '#d9a52a'); g.addColorStop(1, '#5e400c'); c.fillStyle = g; rr(c, x0, y0, ww, hh, Math.min(ww, hh) * 0.45); c.fill(); };
+  amar(x - t * 0.2, y - t * 0.2, w + t * 0.4, t, false);
+  for (const fx of [0, 0.5, 1]) amar(x + fx * (w - t * 0.9) - t * 0.05, y, t * 0.9, h, true);
+  amar(x - t * 0.2, y + h - t, w + t * 0.4, t * 1.1, false);
+  // patín: barra oscura bajo la cesta con la nariz levantada hacia proa
+  c.strokeStyle = '#1a2224'; c.lineWidth = t * 0.75; c.beginPath(); c.moveTo(x - t * 0.3, y + h + t * 0.35); c.lineTo(x + w - t * 0.4, y + h + t * 0.35); c.quadraticCurveTo(x + w + t * 0.6, y + h + t * 0.35, x + w + t * 0.7, y + h - t * 0.6); c.stroke();
+  c.strokeStyle = 'rgba(200,225,230,.3)'; c.lineWidth = t * 0.2; c.beginPath(); c.moveTo(x, y + h + t * 0.15); c.lineTo(x + w - t * 0.5, y + h + t * 0.15); c.stroke();
+  // franja de aviso negra y amarilla en el travesaño de abajo
+  c.save(); rr(c, x + t, y + h - t * 0.85, w - t * 2, t * 0.7, t * 0.2); c.clip(); c.fillStyle = '#16130c'; c.fillRect(x, y + h - t, w, t);
+  c.fillStyle = '#e9b43c'; for (let q = x - t; q < x + w; q += t * 1.4) { c.beginPath(); c.moveTo(q, y + h - t * 0.15); c.lineTo(q + t * 0.6, y + h - t * 0.15); c.lineTo(q + t * 1.2, y + h - t); c.lineTo(q + t * 0.6, y + h - t); c.closePath(); c.fill(); } c.restore();
+  // remaches en las uniones, rozaduras y óxido
+  for (const fx of [0, 0.5, 1]) for (const fy of [0, 1]) { const bx = x + fx * (w - t * 0.9) + t * 0.4, by = y + (fy ? h - t * 0.5 : t * 0.3);
+    c.fillStyle = '#3a2a0c'; c.beginPath(); c.arc(bx, by, t * 0.22, 0, 6.283); c.fill(); c.fillStyle = 'rgba(255,240,200,.55)'; c.beginPath(); c.arc(bx - t * 0.07, by - t * 0.07, t * 0.09, 0, 6.283); c.fill(); }
+  c.fillStyle = 'rgba(120,58,20,.55)'; for (const [fx, fy, r] of [[0.18, 0.02, 0.5], [0.78, 0.95, 0.6], [0.97, 0.45, 0.4]]) { c.beginPath(); c.ellipse(x + fx * w, y + fy * h, t * r, t * r * 0.45, 0, 0, 6.283); c.fill(); }
+  c.fillStyle = 'rgba(255,246,215,.45)'; c.fillRect(x + w * 0.05, y - t * 0.12, w * 0.6, t * 0.16);   // brillo del travesaño
+  c.restore();
+}
 function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
   const EC = ESTILO_CHASIS[chV] || ESTILO_CHASIS.explorador;
   // v166: aletas del timón con volumen (degradado y canto de ataque iluminado)
@@ -11276,20 +11325,6 @@ function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
     c.strokeStyle = 'rgba(6,14,17,.6)'; c.lineWidth = 0.04; c.beginPath(); c.moveTo(-5.33, sg * 0.97); c.lineTo(-5.86, sg * 1.78); c.stroke();
     c.strokeStyle = 'rgba(190,235,240,.18)'; c.lineWidth = 0.02; c.beginPath(); c.moveTo(-5.3, sg * 0.97); c.lineTo(-5.83, sg * 1.78); c.stroke();
     c.fillStyle = '#9c7a45'; for (const k of [0.3, 0.68]) { c.beginPath(); c.arc(-5.33 - 0.53 * k, sg * (0.97 + 0.81 * k), 0.032, 0, 6.283); c.fill(); }
-  }
-
-  if (mot === 'carga') {   // v218: Módulo de Carga extra: cesta de carga colgada bajo la popa (bastidor, malla y lo que lleva)
-    const x0 = -5.05, x1 = -3.4, y0 = 1.06, y1 = 1.66;
-    c.strokeStyle = '#141c1f'; c.lineWidth = 0.06; c.beginPath(); c.moveTo(x0 + 0.15, 0.98); c.lineTo(x0 + 0.15, y0); c.moveTo(x1 - 0.15, 1.1); c.lineTo(x1 - 0.15, y0); c.stroke();
-    c.fillStyle = 'rgba(0,6,8,.35)'; rr(c, x0 + 0.04, y0 + 0.05, x1 - x0, y1 - y0, 0.08); c.fill();
-    c.fillStyle = '#0c1416'; rr(c, x0, y0, x1 - x0, y1 - y0, 0.08); c.fill();
-    c.fillStyle = '#6b5a44'; rr(c, x0 + 0.2, y0 + 0.22, 0.42, 0.34, 0.03); c.fill(); c.fillStyle = '#8c8a7a'; rr(c, x0 + 0.7, y0 + 0.3, 0.34, 0.26, 0.05); c.fill();   // lo que va dentro
-    c.fillStyle = 'rgba(255,240,210,.18)'; c.fillRect(x0 + 0.22, y0 + 0.23, 0.38, 0.03);
-    c.save(); rr(c, x0, y0, x1 - x0, y1 - y0, 0.08); c.clip(); c.strokeStyle = 'rgba(150,165,168,.45)'; c.lineWidth = 0.014; c.beginPath();
-    for (let k = -8; k < 20; k++) { const x = x0 + k * 0.12; c.moveTo(x, y0); c.lineTo(x + 0.6, y1); c.moveTo(x + 0.6, y0); c.lineTo(x, y1); } c.stroke(); c.restore();   // malla
-    c.strokeStyle = '#2a3437'; c.lineWidth = 0.07; rr(c, x0, y0, x1 - x0, y1 - y0, 0.08); c.stroke();
-    c.strokeStyle = 'rgba(210,225,228,.3)'; c.lineWidth = 0.02; c.beginPath(); c.moveTo(x0 + 0.06, y0 + 0.02); c.lineTo(x1 - 0.06, y0 + 0.02); c.stroke();
-    c.fillStyle = '#e9b43c'; c.fillRect(x0 + 0.02, y1 - 0.12, x1 - x0 - 0.04, 0.05);   // banda amarilla del bastidor
   }
 
   // --- Depósitos inferiores (latón) y tubería --- (cambian con el chasis, 13.6: el Polivalente los lleva más grandes,
@@ -11319,6 +11354,28 @@ function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
     c.fillStyle = '#2b2116'; c.fillRect(DT[0] - 0.13, 1.02 + DT[2] * 0.5 - 0.035, 0.2, 0.07);   // grifo de purga en la tapa de popa
     c.fillStyle = '#9c7a45'; c.fillRect(DT[0] - 0.19, 1.02 + DT[2] * 0.5 - 0.07, 0.07, 0.14);
     c.fillStyle = 'rgba(255,230,180,.45)'; c.fillRect(DT[0] - 0.19, 1.02 + DT[2] * 0.5 - 0.07, 0.07, 0.025); }
+  if (mot === 'carga') {   // v334: Módulo de Carga extra: la cesta bajo la popa, montada en el casco como una pieza más
+    // (pedido del autor: «que se integre mejor con el submarino»): la parte de arriba encaja en una silla del color del
+    // casco atornillada a la panza; el alto es el de los depósitos de ese chasis, así su patín sigue la línea de abajo;
+    // el casco le hace sombra por arriba y lleva una manguera al casco (el cierre hidráulico de la tapa).
+    const EC = ESTILO_CHASIS[chV] || ESTILO_CHASIS.explorador;
+    const x0 = -4.85, x1 = Math.max(DT[0] + 0.55, x0 + 1.6), yt = 1.12, yb = 1.02 + DT[2] + 0.04, w = x1 - x0;
+    // la silla: una pletina curvada que baja de la panza, pintada como el casco, con sus pernos y su sombra
+    const gs = c.createLinearGradient(0, 0.92, 0, yt + 0.08); gs.addColorStop(0, EC.casco[2]); gs.addColorStop(0.45, EC.casco[1]); gs.addColorStop(1, EC.casco[3]);
+    c.fillStyle = gs; c.beginPath(); c.moveTo(x0 - 0.12, yt + 0.08); c.quadraticCurveTo(x0 - 0.02, 0.96, x0 + 0.3, 0.94); c.lineTo(x1 - 0.3, 0.94); c.quadraticCurveTo(x1 + 0.02, 0.96, x1 + 0.12, yt + 0.08); c.closePath(); c.fill();
+    c.strokeStyle = '#0a1214'; c.lineWidth = 0.035; c.stroke();
+    c.strokeStyle = 'rgba(225,245,248,.3)'; c.lineWidth = 0.02; c.beginPath(); c.moveTo(x0 + 0.3, 0.965); c.lineTo(x1 - 0.3, 0.965); c.stroke();
+    c.fillStyle = '#9c7a45'; for (let k = 0; k <= 4; k++) { c.beginPath(); c.arc(x0 + 0.25 + k * (w - 0.5) / 4, 1.03, 0.028, 0, 6.283); c.fill(); }
+    cestaCargaSub(c, x0, yt, w, yb - yt, 1 / 32);
+    // sombra del casco y de la silla sobre la cesta (está debajo: le llega menos luz)
+    const gO = c.createLinearGradient(0, yt, 0, yt + (yb - yt) * 0.55); gO.addColorStop(0, 'rgba(2,8,10,.42)'); gO.addColorStop(1, 'rgba(2,8,10,0)');
+    c.fillStyle = gO; c.fillRect(x0 - 0.05, yt, w + 0.1, (yb - yt) * 0.55);
+    c.fillStyle = 'rgba(2,8,10,.08)'; c.fillRect(x0 - 0.05, yt, w + 0.1, yb - yt + 0.05);
+    // manguera del cierre de la tapa: del casco al poste de atrás, con su racor de latón
+    c.strokeStyle = '#11181a'; c.lineWidth = 0.06; c.beginPath(); c.moveTo(x0 + 0.5, 0.97); c.quadraticCurveTo(x0 - 0.2, 1.0, x0 + 0.02, yt + 0.25); c.stroke();
+    c.strokeStyle = 'rgba(200,225,230,.25)'; c.lineWidth = 0.018; c.beginPath(); c.moveTo(x0 + 0.48, 0.955); c.quadraticCurveTo(x0 - 0.18, 0.985, x0 + 0.0, yt + 0.23); c.stroke();
+    c.fillStyle = '#b8904f'; c.fillRect(x0 - 0.03, yt + 0.22, 0.08, 0.07);
+  }
   c.strokeStyle = '#5c4a33'; c.lineWidth = 0.16; c.beginPath(); c.moveTo(2.0, 1.35); c.quadraticCurveTo(2.7, 1.35, 2.9, 1.0); c.stroke();
   // foco ventral bajo la cabina (viene con los Focos T2)
   if (FS.ventral) {
@@ -33673,6 +33730,157 @@ const DIBUJO_ICONO_PIEZA = {
     IP.halo(c, 52, 34 - 0.98 * 13, 8, 'rgb(235,245,255)', 0.7); c.fillStyle = '#ffffff'; c.beginPath(); c.arc(52, 34 - 0.98 * 13, 1.4, 0, 6.283); c.fill();
   },
 };
+// v334 · ICONOS DE LOS MOTORES (Taller › Popa; pedido del autor). Lo mismo que se ve en la popa del submarino:
+// la hélice de bronce de serie, la tobera Kort del de Velocidad, el propulsor orientable del de Estabilidad, la cola
+// afilada con la hélice grande y lenta del de Eficiencia y la cesta de carga del Módulo de Carga extra.
+// Hélice de bronce vista de frente y algo de lado (k = cuánto se ve de canto: 1 de frente, 0,4 muy de lado)
+function heliceIco(c, cx, cy, R, n, k = 0.85, giro = 0.3, ancho = 0.42) {
+  // Hélice de bronce: cada pala con su cara de presión en sombra (el canto de salida) y la de ataque con luz, raíz
+  // ancha que se funde con el buje, y el buje con su tuerca. k = cuánto se ve de frente (1) o de canto (0,4).
+  const gB = c.createLinearGradient(cx - R, cy - R, cx + R, cy + R); gB.addColorStop(0, '#f8dc98'); gB.addColorStop(0.4, '#cf9a48'); gB.addColorStop(0.8, '#8a5a22'); gB.addColorStop(1, '#4e300e');
+  const orden = []; for (let i = 0; i < n; i++) orden.push(giro + i / n * 6.283);
+  orden.sort((a, b) => Math.sin(a) - Math.sin(b));   // las de arriba primero (quedan detrás)
+  for (const a of orden) {
+    const ca = Math.cos(a), sa = Math.sin(a);
+    const P = (r, d) => [cx + (ca * r - sa * d) * k, cy + sa * r + ca * d];   // r a lo largo de la pala, d de lado
+    const pala = (d0, d1) => { c.beginPath(); c.moveTo(...P(R * 0.16, -R * 0.16 * d0));
+      c.bezierCurveTo(...P(R * 0.5, -R * ancho * d0), ...P(R * 0.94, -R * ancho * 0.8 * d0), ...P(R, -R * 0.02));
+      c.bezierCurveTo(...P(R * 0.99, R * 0.22 * d1), ...P(R * 0.6, R * 0.24 * d1), ...P(R * 0.16, R * 0.16 * d1)); c.closePath(); };
+    pala(1, 1); c.fillStyle = '#5a3812'; c.fill(); c.strokeStyle = 'rgba(30,16,4,.9)'; c.lineWidth = 0.6; c.stroke();   // la pala entera, en sombra
+    pala(1, 0.1); c.fillStyle = gB; c.fill();   // la cara que recibe la luz (sin el canto de salida)
+    c.strokeStyle = 'rgba(255,244,210,.75)'; c.lineWidth = 0.55; c.beginPath(); c.moveTo(...P(R * 0.28, -R * 0.2)); c.bezierCurveTo(...P(R * 0.55, -R * ancho * 0.92), ...P(R * 0.88, -R * ancho * 0.75), ...P(R * 0.98, -R * 0.08)); c.stroke();   // canto de ataque
+    const [ex, ey] = P(R * 0.62, -R * ancho * 0.35); IP.esp(c, ex, ey, R * 0.07);   // brillo especular
+  }
+  const gH = c.createRadialGradient(cx - R * 0.09, cy - R * 0.1, 0.3, cx, cy, R * 0.25); gH.addColorStop(0, '#fbe4a8'); gH.addColorStop(0.6, '#b07c34'); gH.addColorStop(1, '#5a3a12');
+  c.fillStyle = gH; c.beginPath(); c.ellipse(cx, cy, R * 0.24 * k, R * 0.24, 0, 0, 6.283); c.fill(); c.strokeStyle = 'rgba(30,16,4,.9)'; c.lineWidth = 0.6; c.stroke();
+  c.fillStyle = '#4a3010'; c.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; c.lineTo(cx + Math.cos(a) * R * 0.1 * k, cy + Math.sin(a) * R * 0.1); } c.closePath(); c.fill();   // tuerca del buje
+  c.fillStyle = 'rgba(255,240,200,.6)'; c.beginPath(); c.arc(cx - R * 0.03 * k, cy - R * 0.04, R * 0.03, 0, 6.283); c.fill();
+}
+// la góndola (o el cuerpo del motor) como un cilindro tumbado visto algo de lado: color del casco, luz arriba
+function cuerpoIco(c, x0, x1, cy, r, col = '#5f8f9a', k = 0.4) {
+  const B = vRGB(col), g = c.createLinearGradient(0, cy - r, 0, cy + r);
+  g.addColorStop(0, vCol(B, 0.6)); g.addColorStop(0.15, vCol(B, 1.45)); g.addColorStop(0.32, vCol(B, 1.1)); g.addColorStop(0.7, vCol(B, 0.6)); g.addColorStop(1, vCol(B, 0.3));
+  c.fillStyle = g; c.beginPath(); c.moveTo(x0, cy - r); c.lineTo(x1, cy - r); c.ellipse(x1, cy, r * k, r, 0, -Math.PI / 2, Math.PI / 2); c.lineTo(x0, cy + r); c.ellipse(x0, cy, r * k, r, 0, Math.PI / 2, -Math.PI / 2, true); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(6,8,9,.9)'; c.lineWidth = 0.8; c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x0 + 1, cy - r * 0.68); c.lineTo(x1 - 1, cy - r * 0.68); c.stroke();
+}
+const DIBUJO_ICONO_MOTOR = {
+  serie(c) {   // propulsor de serie: la góndola del motor eléctrico con su rejilla, el eje con el casquillo de latón y la hélice
+    IP.sombra(c, 34, 57, 24);
+    cuerpoIco(c, 34, 54, 31, 12, '#4f7f8a');
+    c.save(); c.beginPath(); c.rect(36, 21, 16, 20); c.clip();
+    for (let y = 21.5; y < 41; y += 3.2) { c.fillStyle = 'rgba(4,10,12,.85)'; c.fillRect(37, y, 15, 1.7); c.fillStyle = 'rgba(190,225,230,.35)'; c.fillRect(37, y + 1.7, 15, 0.45); }   // rejilla de refrigeración
+    c.restore();
+    c.fillStyle = '#7a5c32'; c.fillRect(33.4, 19.2, 2.2, 23.6); c.fillStyle = 'rgba(255,230,180,.5)'; c.fillRect(33.4, 19.2, 0.7, 23.6);   // aro de latón de la tapa
+    for (const y of [22, 31, 40]) IP.perno(c, 34.5, y, 0.75);
+    IP.cable(c, [[34, 31], [29, 31], [23, 31]], 3.6, '#9aa5a8');   // eje
+    c.fillStyle = '#b8904f'; rr(c, 26.5, 27.6, 3.4, 6.8, 0.9); c.fill(); c.fillStyle = 'rgba(255,240,200,.55)'; c.fillRect(26.9, 28, 0.8, 6); // casquillo
+    heliceIco(c, 21, 31, 18, 3, 0.58, 0.55);
+    c.strokeStyle = 'rgba(160,220,230,.35)'; c.lineWidth = 0.6; for (const [x, y, r] of [[6, 18, 1.2], [4, 44, 0.9], [9, 51, 0.7]]) { c.beginPath(); c.arc(x, y, r, 0, 6.283); c.stroke(); }   // burbujitas
+  },
+  velocidad(c) {   // tobera Kort: el anillo alrededor de la hélice (empuja más dentro del tubo), con su estator y su aro de latón
+    IP.sombra(c, 32, 58, 25);
+    const cx = 27, cy = 31, R = 20, k = 0.5, gr = 5;
+    // brazos de la tobera a la góndola (detrás)
+    c.strokeStyle = '#1b2427'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(34, 15); c.lineTo(58, 10); c.moveTo(34, 47); c.lineTo(58, 52); c.stroke();
+    c.strokeStyle = 'rgba(200,225,230,.3)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(34, 14); c.lineTo(58, 9); c.stroke();
+    // el tubo por dentro: la mitad de atrás del anillo, la superficie interior en sombra
+    const gi = c.createLinearGradient(cx - R * k, 0, cx + R * k + 6, 0); gi.addColorStop(0, '#0b1518'); gi.addColorStop(0.6, '#1e3a42'); gi.addColorStop(1, '#0a1416');
+    c.fillStyle = gi; c.beginPath(); c.ellipse(cx + 5, cy, R * k, R, 0, -Math.PI / 2, Math.PI / 2); c.lineTo(cx, cy + R); c.ellipse(cx, cy, R * k, R, 0, Math.PI / 2, -Math.PI / 2, true); c.closePath(); c.fill();
+    c.fillStyle = '#071012'; c.beginPath(); c.ellipse(cx + 5, cy, R * k, R, 0, 0, 6.283); c.fill();   // la boca de salida, al fondo
+    c.strokeStyle = '#2a3a3f'; c.lineWidth = 1.3; c.beginPath(); for (const a of [-1.1, 0.2, 1.4, 2.6]) { c.moveTo(cx + 5, cy); c.lineTo(cx + 5 + Math.cos(a) * R * k * 0.95, cy + Math.sin(a) * R * 0.95); } c.stroke();   // estator
+    heliceIco(c, cx + 2, cy, R - 4, 4, k, 0.5, 0.42);
+    // el anillo: borde de delante grueso, con volumen, y el canto superior con luz
+    const g = c.createLinearGradient(0, cy - R - gr, 0, cy + R + gr); g.addColorStop(0, '#2f5560'); g.addColorStop(0.12, '#b4d6dd'); g.addColorStop(0.35, '#6f9ca6'); g.addColorStop(0.75, '#2a4b54'); g.addColorStop(1, '#10222a');
+    c.fillStyle = g; c.beginPath(); c.ellipse(cx, cy, R * k + gr, R + gr * 0.5, 0, 0, 6.283); c.ellipse(cx, cy, R * k, R, 0, 6.283, 0, true); c.fill('evenodd');
+    c.strokeStyle = 'rgba(6,8,9,.9)'; c.lineWidth = 0.8; c.beginPath(); c.ellipse(cx, cy, R * k + gr, R + gr * 0.5, 0, 0, 6.283); c.stroke(); c.beginPath(); c.ellipse(cx, cy, R * k, R, 0, 0, 6.283); c.stroke();
+    c.strokeStyle = 'rgba(240,252,252,.7)'; c.lineWidth = 0.9; c.beginPath(); c.ellipse(cx, cy, R * k + gr * 0.55, R + gr * 0.27, 0, Math.PI * 1.1, Math.PI * 1.75); c.stroke();
+    c.strokeStyle = '#b8904f'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(cx, cy, R * k + gr, R + gr * 0.5, 0, -1.35, 1.35); c.stroke();   // aro de refuerzo de latón (por fuera)
+    for (const a of [-1.0, -0.35, 0.35, 1.0]) IP.perno(c, cx + Math.cos(a) * (R * k + gr), cy + Math.sin(a) * (R + gr * 0.5), 0.7);
+    // estela de velocidad
+    c.strokeStyle = 'rgba(80,230,215,.75)'; c.lineCap = 'round';
+    for (const [y, l, w] of [[22, 9, 1.4], [31, 13, 1.7], [40, 9, 1.4]]) { c.lineWidth = w; c.beginPath(); c.moveTo(cx - R * k - gr - 2, y); c.lineTo(cx - R * k - gr - 2 - l, y); c.stroke(); }
+  },
+  estabilidad(c) {   // propulsor orientable (azimutal): la cápsula colgada de su columna, la corona de giro y la flecha de giro
+    IP.sombra(c, 32, 58, 24);
+    // placa de montaje: un trozo del casco (pintado) con sus pernos
+    const gp = c.createLinearGradient(0, 4, 0, 11); gp.addColorStop(0, '#8fb6be'); gp.addColorStop(1, '#2e4c54'); c.fillStyle = gp; rr(c, 10, 4, 44, 7, 2); c.fill(); c.strokeStyle = 'rgba(6,8,9,.9)'; c.lineWidth = 0.8; c.stroke();
+    for (const x of [14, 50]) IP.perno(c, x, 7.5, 1);
+    // flecha de giro: la parte de atrás, detrás de la columna
+    c.strokeStyle = 'rgba(80,230,215,.55)'; c.lineWidth = 1.6; c.beginPath(); c.ellipse(32, 20, 16, 3.8, 0, Math.PI + 0.25, -0.25); c.stroke();
+    IP.cil(c, 25, 11, 14, 4, '#c8a15a', { esp: 1.3 });   // corona de giro de latón
+    c.fillStyle = IP.gradCil(c, 28.5, 7, '#5f8f9a'); c.fillRect(28.5, 15, 7, 13); c.strokeStyle = 'rgba(6,8,9,.9)'; c.lineWidth = 0.7; c.strokeRect(28.5, 15, 7, 13);   // columna
+    // flecha de giro: la parte de delante, con sus puntas
+    c.strokeStyle = 'rgba(80,230,215,.95)'; c.lineWidth = 1.8; c.beginPath(); c.ellipse(32, 20, 16, 3.8, 0, 0.3, Math.PI - 0.3); c.stroke();
+    c.fillStyle = 'rgba(80,230,215,.95)'; for (const [x, y, d] of [[47.2, 21.2, 1], [16.8, 21.2, -1]]) { c.beginPath(); c.moveTo(x + d * 3.4, y - 2.3); c.lineTo(x - d * 1.2, y - 2.8); c.lineTo(x + d * 0.6, y + 1.8); c.closePath(); c.fill(); }
+    // la cápsula: cuerpo cilíndrico con morro redondo a la derecha y cono hacia la hélice a la izquierda
+    cuerpoIco(c, 22, 46, 37, 8.5, '#5f8f9a', 0.55);
+    const cono = new Path2D(); cono.moveTo(22, 28.5); cono.lineTo(13, 34.5); cono.lineTo(13, 39.5); cono.lineTo(22, 45.5); cono.closePath();
+    const gc = c.createLinearGradient(0, 28, 0, 46); gc.addColorStop(0, '#3a5c64'); gc.addColorStop(0.2, '#a9cdd4'); gc.addColorStop(0.5, '#5f8790'); gc.addColorStop(1, '#14232a'); c.fillStyle = gc; c.fill(cono); c.strokeStyle = 'rgba(6,8,9,.9)'; c.lineWidth = 0.8; c.stroke(cono);
+    c.fillStyle = '#7a5c32'; c.fillRect(21.2, 28.6, 1.8, 16.8); c.fillStyle = 'rgba(255,230,180,.5)'; c.fillRect(21.2, 28.6, 0.6, 16.8);   // junta de latón
+    for (const x of [30, 38]) { c.fillStyle = 'rgba(6,14,16,.55)'; c.fillRect(x, 28.8, 0.5, 16.4); }   // juntas de la carcasa
+    c.fillStyle = '#b8904f'; rr(c, 11, 35, 2.5, 4, 0.5); c.fill();
+    heliceIco(c, 9, 37, 11, 3, 0.48, 0.6, 0.48);
+  },
+  eficiencia(c) {   // cola afilada: el carenado cónico (menos resistencia al agua) con la hélice grande y lenta de palas anchas
+    IP.sombra(c, 34, 57, 25);
+    const cola = new Path2D(); cola.moveTo(58, 17); cola.quadraticCurveTo(40, 19, 22, 29); cola.lineTo(22, 35); cola.quadraticCurveTo(40, 45, 58, 47); cola.closePath();
+    const g = c.createLinearGradient(0, 17, 0, 47); g.addColorStop(0, '#3b5a62'); g.addColorStop(0.13, '#b4d6dd'); g.addColorStop(0.36, '#6d96a0'); g.addColorStop(0.75, '#2a464e'); g.addColorStop(1, '#122126');
+    c.fillStyle = g; c.fill(cola); c.strokeStyle = 'rgba(6,8,9,.9)'; c.lineWidth = 0.8; c.stroke(cola);
+    c.save(); c.clip(cola);
+    const gx = c.createLinearGradient(22, 0, 58, 0); gx.addColorStop(0, 'rgba(0,6,8,.55)'); gx.addColorStop(0.55, 'rgba(0,6,8,0)'); c.fillStyle = gx; c.fillRect(20, 15, 40, 34);
+    for (const x of [33, 45]) { c.strokeStyle = 'rgba(6,14,16,.65)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x, 15); c.lineTo(x, 49); c.stroke(); c.strokeStyle = 'rgba(220,240,242,.25)'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(x + 0.6, 15); c.lineTo(x + 0.6, 49); c.stroke(); }   // juntas de los paneles
+    c.strokeStyle = 'rgba(240,252,252,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(57, 20); c.quadraticCurveTo(40, 22.5, 25, 30); c.stroke();   // brillo que sigue la curva
+    c.restore();
+    for (const [x, ys] of [[33, [25, 32, 39]], [45, [22, 32, 42]]]) for (const y of ys) IP.perno(c, x + 1.8, y, 0.65);
+    c.fillStyle = '#b8904f'; rr(c, 19.5, 29.5, 3, 5, 0.6); c.fill(); c.fillStyle = 'rgba(255,240,200,.55)'; c.fillRect(19.8, 29.8, 0.7, 4.4);   // casquillo del eje
+    heliceIco(c, 14, 32, 15.5, 5, 0.4, 0.25, 0.6);   // grande, de palas anchas: gira despacio y gasta menos
+    // el indicador de batería con el rayo (ahorro)
+    rr(c, 44, 50, 14, 8, 1.4); c.fillStyle = '#0d1a1d'; c.fill(); c.strokeStyle = '#7fe0a0'; c.lineWidth = 0.9; c.stroke(); c.fillStyle = '#7fe0a0'; c.fillRect(58, 52.5, 1.4, 3);
+    c.fillStyle = 'rgba(127,224,160,.85)'; for (let i = 0; i < 3; i++) c.fillRect(45.6 + i * 4, 51.6, 3.2, 4.8);
+  },
+  carga(c) {   // la cesta del Módulo de Carga extra (la misma que bajo la popa del submarino), en perspectiva, con su placa «+60 kg»
+    IP.sombra(c, 32, 57, 28);
+    const X0 = 6, X1 = 48, Y0 = 24, Y1 = 50, D = 7;
+    // fondo y lateral de la cesta (detrás)
+    c.fillStyle = 'rgba(18,28,30,.95)'; c.fillRect(X0 + D, Y0 - D * 0.7, X1 - X0, Y1 - Y0);
+    c.fillStyle = 'rgba(12,20,22,.95)'; c.beginPath(); c.moveTo(X1, Y0); c.lineTo(X1 + D, Y0 - D * 0.7); c.lineTo(X1 + D, Y1 - D * 0.7); c.lineTo(X1, Y1); c.closePath(); c.fill();
+    const tubo = (a, b, w = 2.2) => { IP.cable(c, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b], w, '#d9a52a', 'rgba(255,246,210,.75)'); };
+    const tuboAtras = (a, b) => IP.cable(c, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b], 1.5, '#8a6a1c', 'rgba(255,240,200,.3)');
+    tuboAtras([X0 + D, Y0 - D * 0.7], [X1 + D, Y0 - D * 0.7]); tuboAtras([X0 + D, Y0 - D * 0.7], [X0 + D, Y1 - D * 0.7]); tuboAtras([X0 + D, Y1 - D * 0.7], [X1 + D, Y1 - D * 0.7]);
+    // lo de dentro: caja de muestras, caja naranja y la red con nódulos
+    IP.caja(c, 10, 34, 15, 13, '#6d7b81', 1, 2.5); c.fillStyle = '#c9a24a'; c.fillRect(16, 37, 3, 2.2); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(11, 35, 13, 1);
+    IP.caja(c, 26, 38, 10, 9, '#d06424', 1, 2); c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(28, 41, 6, 1.8);
+    for (const [x, y, r] of [[39.5, 45, 3.1], [44.5, 45.5, 2.8], [42, 41, 2.6], [38.5, 40.5, 2.2], [45.5, 40.5, 2.2]]) { const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, 0.2, x, y, r); g.addColorStop(0, '#7b6a55'); g.addColorStop(1, '#1d1610'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); }
+    c.strokeStyle = 'rgba(200,190,160,.7)'; c.lineWidth = 0.45; c.beginPath(); for (let k = 0; k < 4; k++) { c.moveTo(36, 38 + k * 3); c.quadraticCurveTo(42, 36.5 + k * 3.4, 48, 38 + k * 3); } c.stroke();   // la red
+    // malla del frente
+    c.save(); c.beginPath(); c.rect(X0, Y0, X1 - X0, Y1 - Y0); c.clip();
+    for (let x = -30; x < 70; x += 4.4) { c.strokeStyle = 'rgba(8,14,16,.55)'; c.lineWidth = 0.55; c.beginPath(); c.moveTo(x, Y0); c.lineTo(x + 26, Y1); c.moveTo(x + 26, Y0); c.lineTo(x, Y1); c.stroke();
+      c.strokeStyle = 'rgba(200,215,215,.5)'; c.lineWidth = 0.3; c.beginPath(); c.moveTo(x + 0.3, Y0); c.lineTo(x + 26.3, Y1); c.moveTo(x + 26.3, Y0); c.lineTo(x + 0.3, Y1); c.stroke(); }
+    c.restore();
+    // bastidor de tubo amarillo, con el patín de abajo (franja de aviso) y la nariz levantada
+    tubo([X1 + D, Y0 - D * 0.7], [X1 + D, Y1 - D * 0.7], 1.8); tubo([X1, Y0], [X1 + D, Y0 - D * 0.7], 1.8); tubo([X1, Y1], [X1 + D, Y1 - D * 0.7], 1.8); tubo([X0, Y0], [X0 + D, Y0 - D * 0.7], 1.8);
+    tubo([X0, Y0], [X1, Y0]); tubo([X0, Y0], [X0, Y1]); tubo([X1, Y0], [X1, Y1]); tubo([27, Y0], [27, Y1], 1.8);
+    c.save(); rr(c, X0 - 1, Y1 - 1.6, X1 - X0 + 2, 3.4, 1); c.clip(); c.fillStyle = '#16130c'; c.fillRect(X0 - 1, Y1 - 2, X1 - X0 + 2, 4);
+    c.fillStyle = '#e9b43c'; for (let x = X0 - 4; x < X1 + 2; x += 4) { c.beginPath(); c.moveTo(x, Y1 + 1.8); c.lineTo(x + 1.8, Y1 + 1.8); c.lineTo(x + 3.6, Y1 - 1.6); c.lineTo(x + 1.8, Y1 - 1.6); c.closePath(); c.fill(); } c.restore();
+    c.strokeStyle = 'rgba(6,8,9,.85)'; c.lineWidth = 0.6; rr(c, X0 - 1, Y1 - 1.6, X1 - X0 + 2, 3.4, 1); c.stroke();
+    IP.cable(c, [[X0 - 1, Y1 + 3.2], [X1, Y1 + 3.2], [X1 + 3.5, Y1 + 0.5]], 1.7, '#2a3437', 'rgba(200,225,230,.35)');   // patín
+    for (const [x, y] of [[X0, Y0], [X1, Y0], [27, Y0]]) IP.perno(c, x, y, 1.1);
+    // placa «+60 kg» colgada del travesaño
+    rr(c, 30, 26.5, 15, 6.5, 1); c.fillStyle = '#e8e2cf'; c.fill(); c.strokeStyle = 'rgba(6,8,9,.85)'; c.lineWidth = 0.6; c.stroke();
+    c.fillStyle = '#1d2326'; c.font = "700 4.6px 'Arial Narrow', Arial, sans-serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('+60 kg', 37.5, 29.9);
+  }
+};
+function iconoMotor(k) {   // v334: misma caché y lienzo que los iconos de piezas
+  const clave = 'motor:' + k; if (ICONOS_PIEZA_EQ[clave] !== undefined) return ICONOS_PIEZA_EQ[clave];
+  const f = DIBUJO_ICONO_MOTOR[k]; if (!f) return (ICONOS_PIEZA_EQ[clave] = '');
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+  c.scale(2, 2); c.lineJoin = 'round'; c.lineCap = 'round';
+  try { f(c); } catch (e) { return (ICONOS_PIEZA_EQ[clave] = ''); }
+  return (ICONOS_PIEZA_EQ[clave] = cv.toDataURL());
+}
+const COLOR_MOTOR = { serie: '#8f9a9d', velocidad: '#5fb3c9', estabilidad: '#7fb069', eficiencia: '#7fe0a0', carga: '#e9b43c' };
+function icoMotorHTML(k) { const u = iconoMotor(k); return u ? `<span class="pz-ico" style="--c:${COLOR_MOTOR[k] || '#8f9a9d'}"><img src="${u}" alt="" aria-hidden="true"></span>` : ''; }
 function iconoPiezaEq(k, silueta = false) {
   const clave = silueta ? k + '|s' : k;
   if (ICONOS_PIEZA_EQ[clave] !== undefined) return ICONOS_PIEZA_EQ[clave];
@@ -34102,7 +34310,7 @@ function abrirPieza(id) {
   else if (id === 'popa') {
     const filas = Object.entries(BAL.motores).map(([mid, m]) => {
       const tiene = !!G.motores[mid], montado = G.motorMontado === mid;
-      const n = { et: '', n: m.n }, txt = `<span class="tz-txt"><b>${escapar(m.n)}</b><span class="tz-ef">${efectoMotor(m)}</span></span>`;
+      const n = { et: '', n: m.n }, txt = `${icoMotorHTML(mid)}<span class="tz-txt"><b>${escapar(m.n)}</b><span class="tz-ef">${efectoMotor(m)}</span></span>`;   // v334: con su icono
       if (CHa.sinMotor && CHa.sinMotor.includes(mid)) return `<div class="tz pasado"><div class="tz-fila">${txt}<span class="pill p-neutro">${TR("No cabe en el {0}", escapar(CHa.n))}</span></div></div>`;
       if (montado) return `<div class="tz actual"><div class="tz-fila">${txt}<span class="pill ok">${icono('accion-hecho', 'ic')}${TR("Montado")}</span></div></div>`;
       const via = lineaViable(profViable(G.niveles, mid), base);
