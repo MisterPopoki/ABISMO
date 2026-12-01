@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v350</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v352</span></p>
     </div>
   </div>
 
@@ -4832,7 +4832,7 @@ const Sonido = {
       if (P[k]) continue; P[k] = true;
       fetch(this.EFECTOS[k]).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
         .then(ab => new Promise((ok, mal) => this.ctx.decodeAudioData(ab, ok, mal)))
-        .then(buf => { if ((this.genEfectos || 0) === gen) this.efectos[k] = buf; }).catch(() => { });
+        .then(buf => { if ((this.genEfectos || 0) === gen) this.efectos[k] = buf; prfEventoDiferido('sonido ' + k + ' listo'); }).catch(() => { });
     }
   },
   // Suena una vez y se suelta. Devuelve con qué fundirlo, o null si no está cargado (entonces, lo sintetizado)
@@ -7355,6 +7355,32 @@ const ARTE_ABISMO = (() => {
   // Pinta el tubo (y sus ramas) en dos lienzos guardados a ppm píxeles por metro
   // Pinta una estructura en sus dos lienzos. Va por pasos (un tubo cada vez) para que el juego pueda repartirlo en
   // varios fotogramas sin tirones: cada «yield» es un buen momento para parar y seguir en el siguiente.
+  // v352: las puntas sueltas de un tubo (las que no nacen de otro ni se afilan) se funden con el agua en vez de acabar
+  // en un corte recto. En la muestra quedaban fuera de la pantalla; en el juego la escena se repite al moverte y a veces
+  // se ven. Se borra con un degradado a lo largo de la punta, solo dentro de una zona que la rodea (para no tocar lo
+  // demás del lienzo), y los destellos que corren por las venas se apagan igual al llegar ahí (q.f, en cada punto).
+  function largoFunde(T, s) { return clamp(T.r(s) * 2.6, 8, 28); }
+  function fundeEn(T, s) {   // 0 en la punta suelta → 1 a largoFunde de ella
+    const fin = T.C[T.C.length - 1].s;
+    return (T.fundeIni ? suave(s / largoFunde(T, 0)) : 1) * (T.fundeFin ? suave((fin - s) / largoFunde(T, fin)) : 1);
+  }
+  function fundirPuntasTubo(c, T) {
+    const C = T.C, fin = C[C.length - 1].s;
+    for (const ini of [true, false]) {
+      if (!(ini ? T.fundeIni : T.fundeFin)) continue;
+      const sE = ini ? 0 : fin, D = largoFunde(T, sE), p = puntoEn(C, sE), d = ini ? 1 : -1, tx = p.tx * d, ty = p.ty * d;   // t: de la punta hacia dentro
+      // la zona: el tramo de la punta, bien ancho (espinas, costras, halos) y un poco más allá del final
+      const w0 = T.r(sE) * 1.9 + 3, Lz = [], Rz = [];
+      for (let k = 0; k <= 8; k++) { const q = puntoEn(C, ini ? k / 8 * (D + 2) : fin - k / 8 * (D + 2)), w = T.r(q.s) * 1.9 + 3; Lz.push([q.x + q.nx * w, q.y + q.ny * w]); Rz.push([q.x - q.nx * w, q.y - q.ny * w]); }
+      const ex = p.x - tx * w0, ey = p.y - ty * w0, zona = [[ex + p.nx * w0, ey + p.ny * w0], ...Lz, ...Rz.reverse(), [ex - p.nx * w0, ey - p.ny * w0]];
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of zona) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const g = c.createLinearGradient(p.x, p.y, p.x + tx * D, p.y + ty * D);
+      for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `rgba(0,0,0,${suave(i / 6)})`);
+      c.save(); trazarPoli(c, zona); c.clip(); c.globalCompositeOperation = 'destination-in'; c.globalAlpha = 1; c.shadowBlur = 0; c.fillStyle = g;
+      c.fillRect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2); c.restore();
+    }
+    for (const V of T.venas || []) for (const q of V.pts) q.f = fundeEn(T, q.s);
+  }
   function* hornearPasos(E, ppmPiel, ppmLuz, tono) {
     const margen = 3;
     let b = E.extra ? { ...E.extra } : cajaTubo(E.tubos[0], margen);
@@ -7367,6 +7393,7 @@ const ARTE_ABISMO = (() => {
     if (E.dibujoPiel) { E.dibujoPiel(xp, tono); yield; }
     for (const T of E.tubos) { pintarLuz(xl, T, rng(T.sem + 9)); yield; }
     if (E.dibujoLuz) E.dibujoLuz(xl);
+    for (const T of E.tubos) if (T.fundeIni || T.fundeFin) { fundirPuntasTubo(xp, T); fundirPuntasTubo(xl, T); yield; }   // v352
     E.piel = cp; E.luz = cl;
     // las venas, en coordenadas de capa, para los destellos que las recorren
     E.venas = E.tubos.flatMap(T => (T.venas || []).filter(V => V.pts.length > 8));
@@ -7379,7 +7406,7 @@ const ARTE_ABISMO = (() => {
     const C = curva(ctrl), fin = C[C.length - 1].s, R = rng(sem + 3), ph = R() * 6.28;
     const r = s => { const u = s / fin, base = lerp(r0, r1, u), ond = 1 + 0.07 * Math.sin(s * 0.11 + ph) + 0.04 * Math.sin(s * 0.37 + ph * 2);
       const af = (o.afilaIni ? suave(s / (r0 * 2.5)) * 0.85 + 0.15 : 1) * (o.afilaFin ? suave((fin - s) / (r1 * 4 + 2)) * 0.9 + 0.1 : 1); return Math.max(0.15, base * ond * af); };
-    const T = { C, r, sem, espinas: o.espinas || 0, organos: (o.organos || []).map(q => ({ ...q, s: q.s < 1 ? q.s * fin : q.s })), nVenas: o.venas, costras: [] };
+    const T = { C, r, sem, rama: !!o.rama, afilaIni: !!o.afilaIni, afilaFin: !!o.afilaFin, espinas: o.espinas || 0, organos: (o.organos || []).map(q => ({ ...q, s: q.s < 1 ? q.s * fin : q.s })), nVenas: o.venas, costras: [] };
     for (let n = o.costras ?? Math.floor(fin / 22); n > 0; n--) T.costras.push({ s: R() * fin, v: (R() * 2 - 1) * 0.6, R: 0.8 + R() * 1.6, n: 6 + (R() * 10 | 0) });
     return T;
   }
@@ -7390,7 +7417,7 @@ const ARTE_ABISMO = (() => {
       const s = fin * (0.08 + 0.84 * i / (n - 1)) + (R() - 0.5) * 3, p = puntoEn(C, s), L = 16 + R() * 14, curv = 0.35 + R() * 0.3;
       const a = [p.x, p.y], b = [p.x + p.nx * lado * L * 0.45 + p.tx * L * 0.12, p.y + p.ny * lado * L * 0.45 + p.ty * L * 0.12];
       const c = [p.x + p.nx * lado * L * 0.85 + p.tx * L * curv, p.y + p.ny * lado * L * 0.85 + p.ty * L * curv], d = [p.x + p.nx * lado * L * 1.05 + p.tx * L * curv * 1.9, p.y + p.ny * lado * L * 1.05 + p.ty * L * curv * 1.9];
-      tubos.push(tubo(sem + 100 + i, [a, b, c, d], r * 0.42, r * 0.08, { afilaFin: true, venas: 1, costras: 0 }));
+      tubos.push(tubo(sem + 100 + i, [a, b, c, d], r * 0.42, r * 0.08, { afilaFin: true, venas: 1, costras: 0, rama: true }));
     }
     tubos.push(eje);
     return tubos;
@@ -7400,7 +7427,7 @@ const ARTE_ABISMO = (() => {
     const T = tubo(sem, ctrl, r, r * 0.55, { afilaFin: true, venas: 2 }), C = T.C, fin = C[C.length - 1].s, R = rng(sem + 21), out = [T];
     for (let i = 0; i < 4; i++) {
       const s = fin * (0.3 + R() * 0.55), p = puntoEn(C, s), lado = R() < 0.5 ? 1 : -1, L = 10 + R() * 16;
-      out.unshift(tubo(sem + 200 + i, [[p.x, p.y], [p.x + p.nx * lado * L * 0.4 + p.tx * L * 0.5, p.y + p.ny * lado * L * 0.4 + p.ty * L * 0.5], [p.x + p.nx * lado * L * 0.7 + p.tx * L * 1.1, p.y + p.ny * lado * L * 0.7 + p.ty * L * 1.1]], T.r(s) * 0.55, 0.3, { afilaFin: true, venas: 1, costras: 0 }));
+      out.unshift(tubo(sem + 200 + i, [[p.x, p.y], [p.x + p.nx * lado * L * 0.4 + p.tx * L * 0.5, p.y + p.ny * lado * L * 0.4 + p.ty * L * 0.5], [p.x + p.nx * lado * L * 0.7 + p.tx * L * 1.1, p.y + p.ny * lado * L * 0.7 + p.ty * L * 1.1]], T.r(s) * 0.55, 0.3, { afilaFin: true, venas: 1, costras: 0, rama: true }));
     }
     return out;
   }
@@ -7526,6 +7553,8 @@ const ARTE_ABISMO = (() => {
     add('cerca', [tubo(sem + 61, [[62, 30], [38, 52], [40, 80], [62, 110]], 8, 9.5, { espinas: -1, venas: 1, costras: 2 })], { deriva: 1.5 });
     add('cerca', [tubo(sem + 62, [[55, -150], [36, -118], [44, -80], [70, -60]], 7, 8, { espinas: 1, venas: 1, costras: 2 })], { deriva: 1.5 });
     add('cerca', [tubo(sem + 63, [[-62, 120], [-38, 150], [-45, 190]], 8, 8, { espinas: -1, venas: 1, costras: 1 })], { deriva: 1.5 });
+    // v352: las puntas sueltas se funden con el agua (las ramas nacen de otro tubo; las afiladas ya acaban en nada)
+    for (const S of E) for (const T of S.tubos) if (!T.rama) { T.fundeIni = !T.afilaIni; T.fundeFin = !T.afilaFin; }
     return E;
   }
 
@@ -7772,7 +7801,7 @@ function luzEscAbismo(c, S, V) {
   estamparEscAbismo(c, S, S.luz, S._o, clamp(base * (1 - suave01(hun / 7)) + S._fl * 0.9, 0, 1.4), E);
   const aP = clamp((base + S._fl) * 0.9, 0, 1) * (1 - suave01(hun / 6));
   if (aP > 0.03) for (const P of S.pulsos) { const pts = P.V.pts, q = pts[Math.min(pts.length - 1, (P.u * pts.length) | 0)], x = S._o.X + q.x * E, y = S._o.Y + q.y * E; if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
-    const d = P.V.ancho * 4 * E; c.globalAlpha = aP * 0.75; c.drawImage(A.brillo(), x - d / 2, y - d / 2, d, d); c.globalAlpha = aP * 0.3; c.drawImage(A.halo(), x - d * 1.6, y - d * 1.6, d * 3.2, d * 3.2); }
+    const f = q.f ?? 1; if (f < 0.02) continue; const d = P.V.ancho * 4 * E; c.globalAlpha = aP * 0.75 * f; c.drawImage(A.brillo(), x - d / 2, y - d / 2, d, d); c.globalAlpha = aP * 0.3 * f; c.drawImage(A.halo(), x - d * 1.6, y - d * 1.6, d * 3.2, d * 3.2); }
   if (S.organosPos && n.organo > 0.02) for (const O of S.organosPos) {   // te miran: la pupila se va hacia el submarino
     const x = S._o.X + O.x * E, y = S._o.Y + O.y * E, dx = V.SX - x, dy = V.SY - y, dl = Math.hypot(dx, dy) || 1, cerca = clamp(1.4 - dl / (60 * E), 0, 1);
     O.ox = lerp(O.ox, dx / dl * O.r * 0.38, 0.02); O.oy = lerp(O.oy, dy / dl * O.r * 0.38, 0.02);
@@ -8439,7 +8468,10 @@ function brillosAbismo(sx, sy, E, yTop, yBot, t) {
   if (I.pasadas && I.pasadas.length) {
     ctx.save(); ctx.clip(poligonoFosa(new Path2D(), sx, sy, E, yTop, yBot, 0));
     const ev = { x: sx(I.sub.x), y: sy(I.sub.y), r: 6 * E };
-    for (const P of I.pasadas) if (!P.presencia || P.alfa > 0.14) brillosCuerpo(P, sx, sy, E, t, flash, true, ev);   // v343
+    for (const P of I.pasadas) if (!P.presencia || P.alfa > 0.14) {   // v351: el roce, con su tramo de cuerpo nuevo (si ya está pintado)
+      const C = P.roce && I.roceCuerpo && I.roceCuerpo.C.listo ? I.roceCuerpo.C : null;
+      if (C) brillosPasadaNueva(P, C, sx, sy, E, flash); else brillosCuerpo(P, sx, sy, E, t, flash, true, ev);
+    }
     ctx.restore();
   }
   if (!j) return;
@@ -8482,21 +8514,102 @@ function dibujarGrietas(sx, sy, E, t, aditivo) {
   const y = BAL.fondo, a = Math.max(I.grieta.a, Fosa.izq(y - 0.5)), b = Math.min(I.grieta.b, Fosa.der(y - 0.5)); if (b <= a) return;
   const f = j.estado === 'cede' ? 0.4 + 0.6 * clamp(j.t / 2.8, 0, 1) : 0.25;
   ctx.beginPath();
-  for (let x = a, k = 0; x < b; x += 1.6, k++) { const yy = y - 0.15 + (k % 2 ? 0.35 : -0.1) * (1 + (hash2(G.semilla, k) % 3) * 0.3); k ? ctx.lineTo(sx(x), sy(yy)) : ctx.moveTo(sx(x), sy(yy)); }
+  for (let x = a, k = 0; x < b; x += 1.6, k++) { const yy = y - perfilFondo(x) + 0.1 + (k % 2 ? 0.35 : -0.1) * (1 + (hash2(G.semilla, k) % 3) * 0.3); k ? ctx.lineTo(sx(x), sy(yy)) : ctx.moveTo(sx(x), sy(yy)); }
   if (aditivo) { ctx.strokeStyle = `rgba(120,255,180,${(0.25 + 0.35 * Math.sin(t * 9) * 0.5 + 0.2) * f})`; ctx.lineWidth = Math.max(2, 0.5 * E * f); }
   else { ctx.strokeStyle = 'rgba(8,10,10,.85)'; ctx.lineWidth = Math.max(1.5, 0.22 * E); }
   ctx.stroke();
 }
-// La losa que cae durante el derrumbe: sedimento endurecido del ancho del agujero, con grietas en los bordes
+// La losa que cae durante el derrumbe: el mismo sedimento del fondo (v352: con su relieve), del ancho del agujero y con
+// el borde de abajo roto
 function dibujarLosaDerrumbe(sx, sy, E) {   // v333: antes dibujarLosa (la pisaba la losa de la base)
   const D = inm.derrumbe, B = bocaCocito(), y = D.y, a = Fosa.izq(Math.min(y, BAL.fondo + 1)) , b = Fosa.der(Math.min(y, BAL.fondo + 1));
-  const xa = Math.max(B.a, a) + 0.4, xb = Math.min(B.b, b) - 0.4, gr = 6;
+  const xa = Math.max(B.a, a) + 0.4, xb = Math.min(B.b, b) - 0.4;
   ctx.fillStyle = '#040a12'; ctx.fillRect(0, sy(y), W, H - sy(y));   // debajo: la cavidad, aún a oscuras
-  ctx.fillStyle = colorTabla(BAL.agua.coloresRoca, BAL.fondo);
-  ctx.beginPath(); ctx.moveTo(sx(xa), sy(y)); ctx.lineTo(sx(xb), sy(y));
-  for (let k = 0; k <= 10; k++) { const f = k / 10; ctx.lineTo(sx(xb - f * (xb - xa)), sy(y + gr + 1.4 * Math.sin(f * 17 + 3) + (k % 3 === 0 ? 1.5 : 0))); }
+  if (xb > xa) pintarSedimento(sx, sy, E, y - BAL.fondo, xa, xb, null);
+}
+
+// ---- v352: el fondo de la fosa (11.000 m) ----
+// Antes era una franja lisa del color de la roca, cortada en recto: parecía un fallo, y el Guardián se cortaba contra
+// ella. Ahora es sedimento: un perfil suave (más alto donde se amontona contra las paredes), una capa fina y clara
+// arriba que coge la luz, barro más oscuro debajo con dos vetas de estratos y unas piedras, y encima una bruma de fondo
+// (el agua turbia que hay sobre los fondos blandos) en la que lo que baja hasta el suelo se pierde poco a poco.
+// Todo es geometría de cada fotograma: un camino de unas decenas de puntos y unos pocos rellenos (nada que hornear).
+function perfilFondo(x) {   // cuánto sube el sedimento sobre BAL.fondo en x (m)
+  const B = bocaCocito(), f = (G.semilla % 997) * 0.37, dw = Math.min(x - B.a, B.b - x);
+  const h = 0.32 + 0.26 * Math.sin(x * 0.083 + f) + 0.15 * Math.sin(x * 0.21 + f * 1.7) + 0.06 * Math.sin(x * 0.67 + f * 2.3);
+  return Math.max(0.04, h) + 1.2 * (1 - suave01(dw / 7));   // contra las paredes, amontonado
+}
+const PUNTOS_FONDO = [];   // (se reutiliza: nada nuevo que recoger en cada fotograma)
+function puntosFondo(sx, sy, E, dy, xa, xb) {   // [x, y, x, y…] en pantalla, del perfil bajado dy m
+  const P = PUNTOS_FONDO, paso = Math.max(0.8, 12 / E); P.length = 0;
+  for (let x = xa; ; x += paso) { const xx = Math.min(x, xb); P.push(sx(xx), sy(BAL.fondo + dy - perfilFondo(xx))); if (xx >= xb) break; }
+  return P;
+}
+// El perfil, bajado off px y aplanado: k = 1, tal cual; k < 1, con menos relieve (los estratos de abajo)
+function trazarPerfil(P, yS, k, off) { for (let i = 0; i < P.length; i += 2) { const y = yS + (P[i + 1] - yS) * k + off; i ? ctx.lineTo(P[i], y) : ctx.moveTo(P[i], y); } }
+// El sedimento de xa a xb: hasta bajo (px de pantalla) o, si bajo es null, una losa de unos 6 m con el borde roto
+function pintarSedimento(sx, sy, E, dy, xa, xb, bajo) {
+  const P = puntosFondo(sx, sy, E, dy, xa, xb), yS = sy(BAL.fondo + dy);
+  const g = ctx.createLinearGradient(0, yS - 1.4 * E, 0, yS + 7 * E);   // barro gris verdoso que se oscurece hacia abajo
+  g.addColorStop(0, '#46504c'); g.addColorStop(0.3, '#2c3432'); g.addColorStop(1, '#121618');
+  ctx.fillStyle = g; ctx.beginPath(); trazarPerfil(P, yS, 1, 0);
+  if (bajo != null) { ctx.lineTo(P[P.length - 2], bajo); ctx.lineTo(P[0], bajo); }
+  else for (let k = 0; k <= 10; k++) { const f = k / 10; ctx.lineTo(sx(xb - f * (xb - xa)), sy(BAL.fondo + dy + 6 + 1.4 * Math.sin(f * 17 + 3) + (k % 3 === 0 ? 1.5 : 0))); }
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(176,176,164,.85)'; ctx.fillRect(sx(xa), sy(y) - 0.5 * E, sx(xb) - sx(xa), 0.7 * E);   // la capa de sedimento claro de arriba
+  // dos vetas de estratos, con menos relieve cuanto más hondas
+  ctx.lineWidth = Math.max(1, 0.12 * E);
+  ctx.strokeStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); trazarPerfil(P, yS, 0.5, 1.2 * E); ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,165,158,.07)'; ctx.beginPath(); trazarPerfil(P, yS, 0.5, 1.2 * E + ctx.lineWidth); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); trazarPerfil(P, yS, 0.2, 3 * E); ctx.stroke();
+  // piedras y bolitas: unas pocas manchas fijas en el mundo (una de cada cuatro celdas de 1,3 m), casi todas oscuras
+  const osc = new Path2D(), cla = new Path2D(), cel = 1.3;
+  for (let gx = Math.floor(xa / cel); gx * cel < xb; gx++) {
+    const h = hash2(G.semilla + 911, gx); if (h % 4) continue;
+    const x = (gx + ((h >>> 3) % 100) / 100) * cel, prof = 0.3 + ((h >>> 10) % 100) / 100 * 2.2, r = (0.08 + ((h >>> 17) % 100) / 100 * 0.2) * E;
+    const X = sx(x), Y = sy(BAL.fondo + dy - perfilFondo(x) + prof), p = (h >>> 24) % 3 ? osc : cla;
+    p.moveTo(X + r, Y); p.ellipse(X, Y, r, r * 0.6, 0, 0, 6.283);
+  }
+  ctx.fillStyle = 'rgba(8,10,11,.55)'; ctx.fill(osc); ctx.fillStyle = 'rgba(160,170,160,.16)'; ctx.fill(cla);
+  // arriba, la capa de sedimento fino y claro, recién posado, que coge la luz: un canto ancho y suave y uno fino
+  ctx.strokeStyle = 'rgba(120,134,128,.32)'; ctx.lineWidth = Math.max(2, 0.45 * E); ctx.beginPath(); trazarPerfil(P, yS, 1, 0.2 * E); ctx.stroke();
+  ctx.strokeStyle = 'rgba(176,186,176,.5)'; ctx.lineWidth = Math.max(1, 0.1 * E); ctx.beginPath(); trazarPerfil(P, yS, 1, 0.04 * E); ctx.stroke();
+}
+// La bruma de fondo: de nada, 7 m por encima del suelo, a agua turbia junto a él (por encima de la escena del Guardián
+// y del pie de las paredes; por debajo del submarino)
+function brumaFondo(sx, sy, E) {
+  const y0 = sy(BAL.fondo - 7), y1 = sy(BAL.fondo - 0.2); if (y0 > H || y1 < 0) return;
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, 'rgba(22,44,46,0)'); g.addColorStop(0.6, 'rgba(22,44,46,.22)'); g.addColorStop(1, 'rgba(30,56,58,.6)');
+  ctx.fillStyle = g; ctx.fillRect(0, y0, W, y1 - y0);
+}
+// De lado a lado de la pantalla: las paredes, que se pintan después, tapan lo que queda detrás de ellas
+// v352: la luz que entra en el sedimento se apaga en degradado hacia abajo (como en la cara de las paredes): a LUZ_FONDO m
+// ya es la oscuridad de la roca, así que el borde de la zona iluminable no se ve
+const LUZ_FONDO = 8;
+function sombraFondo(g, sx, sy, E) {
+  if (inm.derrumbe || fondoReal() !== BAL.fondo) return;
+  const y0 = sy(BAL.fondo + 0.4), y1 = sy(BAL.fondo + LUZ_FONDO); if (y0 > H || y1 < 0) return;
+  const gr = g.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, 'rgba(1,4,8,0)'); gr.addColorStop(0.55, 'rgba(1,4,8,.6)'); gr.addColorStop(1, 'rgba(1,4,8,.97)');
+  g.fillStyle = gr; g.fillRect(0, y0, W, y1 - y0);
+}
+function dibujarFondoFosa(sx, sy, E) {
+  if (sy(BAL.fondo) - 2.5 * E > H) return;
+  const xl = cam.x - sx(cam.x) / E - 1; pintarSedimento(sx, sy, E, 0, xl, xl + W / E + 2, H + 2);
+}
+// El primer plano del fondo: un borde de sedimento más cerca de la cámara (parallax 1,35, como lo cercano del Guardián),
+// casi negro y con el canto apenas encendido. Tapa lo cercano que, si no, quedaría «bajo tierra», y da profundidad al
+// suelo. Cae con la losa en el derrumbe y se apaga en un segundo y medio.
+function perfilBorde(x) { const f = (G.semilla % 991) * 0.53; return Math.max(0, 0.6 + 0.45 * Math.sin(x * 0.05 + f) + 0.3 * Math.sin(x * 0.13 + f * 2) + 0.12 * Math.sin(x * 0.41 + f * 3)); }
+function dibujarBordeFondo(sx, sy, E) {
+  const D = inm.derrumbe; if (G.cocito || (!D && fondoReal() !== BAL.fondo) || (D && D.t > 1.5)) return;
+  const k = 1.35, e = E * k, dy = D ? D.y - BAL.fondo : 0, Y0 = sy(cam.y) + (BAL.fondo + 1 + dy - cam.y) * e;
+  if (Y0 - 2.2 * e > H) return;
+  const ox = sx(cam.x), paso = 14 * dpr; ctx.beginPath();
+  for (let X = -paso; X < W + paso; X += paso) { const Y = Y0 - perfilBorde(cam.x + (X - ox) / e) * e; X > -paso ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+  ctx.globalAlpha = D ? clamp(1 - D.t / 1.5, 0, 1) : 1;
+  ctx.strokeStyle = 'rgba(70,112,110,.28)'; ctx.lineWidth = Math.max(1.5, 0.22 * e); ctx.stroke();
+  ctx.lineTo(W + paso, H + 2); ctx.lineTo(-paso, H + 2); ctx.closePath(); ctx.fillStyle = '#04090b'; ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 // ---- Cocito: la cavidad ----
@@ -10087,6 +10200,23 @@ function dibujarObjPersefone(sx, sy, E, yTop, yBot) {
    el 40 % de las inmersiones: aviso (4 s) → pasa algo enorme por detrás de las paredes (una pasada del Guardián del
    Abismo, de lejos). En silencio (luces apagadas, motor parado) pasa de largo: nota del Cuaderno y logro. Con ruido,
    el golpe: blindaje, estrés y un fallo de luces y motor, como el de Perséfone a los 9.700. */
+// v351: su tramo de cuerpo (de lejos, parallax 0,55): se pinta por pasos durante el aviso, sin tirones
+function hornearCuerpoRoce(I) {
+  if (!I.roceCuerpo) { const C = ARTE_ABISMO.crearCuerpo(9150, 260, 32); C.L = 260; C.H = 32; I.roceCuerpo = { C, it: ARTE_ABISMO.hornearEstructura(C, cam.esc * dpr * 0.55) }; }
+  const Hc = I.roceCuerpo; if (Hc.C.listo) return;
+  const t0 = performance.now(); if (t0 < (Hc.horno || 0)) return;
+  if (Hc.it.next().done) { fundirPuntasCuerpo(Hc.C); Hc.C.listo = true; }
+  const t1 = performance.now(); Hc.horno = t1 + Math.max(10, (t1 - t0) * 3);
+}
+// Lo dibuja en la capa aditiva, como el de antes: su forma tenue y su luz, detrás de las paredes (recortado al agua)
+function brillosPasadaNueva(P, C, sx, sy, E, flash) {
+  const k = P.p, e = E * k, b = C.caja, X0 = W / 2 + (P.bx - cam.x) * e + (sx(cam.x) - W / 2), Y0 = sy(cam.y) + (P.by - cam.y) * e;
+  ctx.save(); ctx.translate(X0, Y0); ctx.scale(P.dir, 1); ctx.globalCompositeOperation = 'lighter';
+  const x = (b.x0 - P.L) * e, y = b.y0 * e, w = (b.x1 - b.x0) * e, h = (b.y1 - b.y0) * e;
+  ctx.globalAlpha = 0.2 + 0.15 * flash; ctx.drawImage(C.piel, x, y, w, h);
+  ctx.globalAlpha = Math.min(1, 0.7 + 0.5 * flash); ctx.drawImage(C.luz, x, y, w, h);
+  ctx.restore();
+}
 function actualizarRoce(dt) {
   const I = inm, s = I.sub, R = I.roce;
   if (!R) {
@@ -10099,7 +10229,9 @@ function actualizarRoce(dt) {
     return;
   }
   if (I.pasadas && I.pasadas.length && !I.jefe) actualizarPasadas(dt);
-  if (R.fase === 'aviso') { R.t -= dt; if (R.t <= 0) { R.fase = 'pasa'; pasadaAbismo({ p: 0.55, v: 11, oy: -4, H: 32 }); R.P = I.pasadas[I.pasadas.length - 1]; } return; }
+  if (R.fase === 'aviso' || R.fase === 'pasa') hornearCuerpoRoce(I);   // v351
+  else if (I.roceCuerpo && !(I.pasadas || []).some(q => q.roce)) I.roceCuerpo = null;   // v351: ya pasó: se suelta
+  if (R.fase === 'aviso') { R.t -= dt; if (R.t <= 0) { R.fase = 'pasa'; pasadaAbismo({ p: 0.55, v: 11, oy: -4, H: 32 }); R.P = I.pasadas[I.pasadas.length - 1]; R.P.roce = true; } return; }
   if (R.fase !== 'pasa') return;
   const ruido = ruidoSubmarino(I).r + (I.luces && !focosDe(I).rojo ? 0.4 : 0);   // v303: la luz roja del sensor de sigilo no cuenta
   if (ruido > 0.2) R.alarma += dt * ruido; else R.alarma = Math.max(0, R.alarma - dt * 0.15);
@@ -10583,6 +10715,8 @@ function zonaIluminable(sx, sy, E, yTop, yBot, cuevasVis) {
   if (yTop < 0) p.rect(-10, -10, W + 20, sy(0) + 10);
   poligonoFosa(p, sx, sy, E, yTop, yBot, m);
   for (const c of cuevasVis) p.addPath(caminoCueva(c, sx, sy, E, m));
+  if (inm && !inm.derrumbe && fondoReal() === BAL.fondo && yBot > BAL.fondo - 3) {   // v352: y el sedimento del fondo, unos metros
+    p.rect(-10, sy(BAL.fondo - 0.5), W + 20, (LUZ_FONDO + 0.5) * E); }
   return p;
 }
 // Oscuridad del interior de la roca: un degradado suave que crece al alejarse de la pared de la fosa.
@@ -11464,8 +11598,11 @@ function render(dt) {
   prf('agua y superficie');   // v309
   // Paredes de la fosa (v277: con textura horneada por tramos; ver PARED y dibujarParedes)
   const fondoR = fondoReal(), y0 = Math.max(0, yTop), y1 = Math.min(fondoR, yBot), paso = Math.max(0.8, 6 / E);
+  const sueloFosa = !inm.derrumbe && fondoR === BAL.fondo && yBot > fondoR - 8;   // v352: el fondo, con su sedimento
+  if (sueloFosa) dibujarFondoFosa(sx, sy, E);   // (antes que las paredes: su pie tapa los extremos del sedimento)
   if (y1 > y0) dibujarParedes(sx, sy, E, y0, y1, fondoR);   // v279: sin la pared lejana
-  if (yBot > fondoR) {
+  if (sueloFosa) brumaFondo(sx, sy, E);
+  else if (yBot > fondoR) {
     if (inm.derrumbe) dibujarLosaDerrumbe(sx, sy, E);   // la losa que cae (debajo, la cavidad aún a oscuras)
     else { ctx.fillStyle = colorTabla(BAL.agua.coloresRoca, Math.min(fondoR, BAL.fondo)); ctx.fillRect(0, sy(fondoR), W, H - sy(fondoR)); }
   }
@@ -11582,6 +11719,7 @@ function render(dt) {
   if (calamarAgarra) mazasSobreSub(I.jefe, sx, sy, E);
   if (I.jefe && I.jefe.J.tipo === 'kraken' && I.jefe.estado === 'agarre') enroscarKraken(I.jefe, sx, sy, E, I);   // v215: el filamento, por encima del casco   // las mazas de los tentáculos, por encima del casco
   dibujarEscenaAbismoCerca(sx, sy, E, s);   // v346: lo cercano del Guardián, por delante del submarino
+  if (yBot > BAL.fondo - 10) dibujarBordeFondo(sx, sy, E);   // v352: y el primer plano del fondo
 
   prf('submarino');   // v309
   // ---- Oscuridad: capa negra con "agujeros" de luz (GDD 12.4) ----
@@ -11702,7 +11840,7 @@ function render(dt) {
   lctx.save(); lctx.clip(zonaLuz); luzEstaciones(lctx, sx, sy, E, yTop, yBot, I.t); luzFumarolas(lctx, sx, sy, E, yTop, yBot, I.t); luzPdi(lctx, sx, sy, E, yTop, yBot, I.t); luzRescates(lctx, sx, sy, E, yTop, yBot, I.t); luzEscenaAbismo(lctx); luzSOS(lctx, sx, sy, E, yTop, yBot, I.t); luzRed(lctx, sx, sy, E, yTop, yBot, I.t); luzCabo(lctx, sx, sy, E, I.t); luzTalleres(lctx, sx, sy, E, yTop, yBot, I.t); if (I.jefe && I.jefe.J.tipo === 'kraken') luzKraken(lctx, I.jefe, sx, sy, E); lctx.restore();
   { const kC = hondura(cam.y);   // v164: la luz sobre la pared se apaga en degradado hacia dentro de la roca
     if (kC > 0) { lctx.save(); lctx.clip(zonaRoca(sx, sy, E, yTop, yBot), 'evenodd'); lctx.globalCompositeOperation = 'source-over';
-      sombraCaraPared(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot, kC, cuevasVis); lctx.restore(); } }
+      sombraCaraPared(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot, kC, cuevasVis); sombraFondo(lctx, sx, sy, E); lctx.restore(); } }
   prf('luz: estaciones y pared');   // v310
   ctx.imageSmoothingEnabled = true; ctx.drawImage(luzCv, 0, 0, W, H);
   prf('oscuridad: componer');   // v310
@@ -32839,6 +32977,8 @@ function prfTexto(o, max, fino) {   // «luces 52 · paredes 9» con los tramos 
 }
 // v311 · Sucesos: cosas que pasan en un fotograma y pueden costar fuera del código del juego (una voz que empieza, la
 // música que cambia, un aviso, un icono nuevo que el navegador tiene que descodificar). Se apuntan junto al tirón.
+// v352: lo que termina fuera de un fotograma (un sonido que acaba de descodificarse) se apunta en el siguiente
+function prfEventoDiferido(n) { if (!PRF.on) return; const p = PRF.pend || (PRF.pend = []); if (p.length < 6) p.push(n); }
 function prfEvento(n) { if (!PRF.on) return; const e = PRF.ev || (PRF.ev = []); if (e.length < 6 && !e.includes(n)) e.push(n); }
 function medirRendimiento(t, ms) {
   if (!G || !modoDev || !G.opciones.rendimiento) { if (RENDIM.el) RENDIM.el.hidden = true; RENDIM.modoPrev = null; return; }
@@ -32870,7 +33010,7 @@ function bucle(t) {
   requestAnimationFrame(bucle);
   const a = performance.now();
   PRF.on = !!(G && modoDev && G.opciones.rendimiento);   // v309
-  if (PRF.on) { PRF.v = {}; PRF.x = {}; PRF.ev = null; PRF.hijos = 0; PRF.t = a; } else PRF.v = PRF.x = PRF.ev = null;
+  if (PRF.on) { PRF.v = {}; PRF.x = {}; PRF.ev = PRF.pend || null; PRF.pend = null; PRF.hijos = 0; PRF.t = a; } else PRF.v = PRF.x = PRF.ev = null;
   bucleInterno(t);
   prf('sonido y resto');
   medirRendimiento(t, performance.now() - a);
