@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v348</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v350</span></p>
     </div>
   </div>
 
@@ -7119,6 +7119,7 @@ function encuadreFondo(s) { const alto = (area.bottom - area.top) / cam.esc; inm
 function aterrizarCocito(j) {
   const I = inm, s = I.sub;
   inm.derrumbe = null; G.cocito = true; cacheNodos.clear(); Fosa._pz = null; I.cocitoDatos = null;
+  if (ESC_ABISMO.ancla) { ESC_ABISMO.ancla = { x: s.x, y: Math.min(s.y, BAL.cocito.suelo - 1.8) }; ESC_ABISMO.lienzoListo = false; }   // v349
   s.y = Math.min(s.y, BAL.cocito.suelo - 1.8 - 0.05); s.vy = 0; s.vx = 0;
   I.polvo = 1; I.sacudida = 1.1; I.fallo.luces = Math.max(I.fallo.luces, 1.2);
   Sonido.fundirEfecto(j.sCaida, 0.8); Sonido.aterrizaje(j.sImpacto ? 0.5 : 1);   // v347: con el impacto grabado, el golpe seco a la mitad
@@ -7528,6 +7529,12 @@ const ARTE_ABISMO = (() => {
     return E;
   }
 
+  // v350: un tramo de su cuerpo en primer plano (la carga y el posado): horizontal, de x = 0 (la cola) a x = L (el
+  // frente), medio alto H, ondulando un poco; espinas arriba, dos venas y costras
+  function crearCuerpo(sem, L, H) {
+    const R = rng(sem), ctrl = []; for (let i = 0; i <= 6; i++) ctrl.push([L * i / 6, (R() - 0.5) * H * 0.22]);
+    return { capa: 'cerca', tubos: [tubo(sem, ctrl, H, H * 0.94, { espinas: -1, venas: 2, costras: Math.round(L / 16) })], sem, deriva: 0, cuerpo: true, q: 0.5, ql: 0.3 };
+  }
   // Una estructura, por pasos (el juego avanza uno o varios en cada fotograma); al acabar, sus destellos de las venas
   function* hornearEstructura(S, ppmBase) {
     const C = CAPAS[S.capa];
@@ -7537,7 +7544,7 @@ const ARTE_ABISMO = (() => {
   }
   function hornearEscena(Es, ppmBase) { for (const S of Es) for (const _ of hornearEstructura(S, ppmBase)); }
 
-  return { crearEscena, hornearEscena, hornearEstructura, CAPAS, sprite, brillo, halo, puntoEn, clamp, lerp, suave, rng };
+  return { crearEscena, crearCuerpo, hornearEscena, hornearEstructura, CAPAS, sprite, brillo, halo, puntoEn, clamp, lerp, suave, rng };
 })();
 
 // =====================================================================================================================
@@ -7580,9 +7587,14 @@ function estadoEscenaAbismo(I) {
 }
 function prepararEscenaAbismo(k) {
   const X = ESC_ABISMO;
-  X.S = ARTE_ABISMO.crearEscena(4242); X.cola = X.S.slice(); X.paso = null; X.estrenar = null; X.k = k; X.nuc = X.S.find(S => S.nucleo) || null; X.lienzoListo = false;
+  X.S = ARTE_ABISMO.crearEscena(4242); X.cola = X.S.slice(); X.paso = null; X.estrenar = null; X.per = null; X.k = k; X.nuc = X.S.find(S => S.nucleo) || null; X.lienzoListo = false;
   // v348: lo que va al lienzo de media resolución (lo medio y el núcleo), pintado ya a esa resolución
   for (const S of X.S) { if (S.capa === 'medio') S.q = 0.5; if (S.nucleo) { S.q = 0.5; S.ql = 0.5; } }
+  // v350: los tramos de cuerpo de primer plano (carga en fase 1 y 2, y el posado), después de la escena
+  const J = BAL.jefes.abismo; X.cuerpos = {};
+  for (const [L, H] of [[J.largoCuerpo, J.franjaCarga * (J.escalaCuerpo || 1)], [J.largoCuerpo, J.franjaFase2 * (J.escalaCuerpo || 1)], [150, 10]]) {
+    const C = ARTE_ABISMO.crearCuerpo(5150 + Object.keys(X.cuerpos).length * 17, L, H); C.L = L; C.H = H; X.cuerpos[claveCuerpo(L, H)] = C; X.cola.push(C);
+  }
 }
 // Se pinta por pasos (un tubo cada vez): como mucho un paso por fotograma (esto se llama en cada paso de la física, y
 // con el juego atrasado son varios por fotograma) y, después de cada uno, descansa el triple de lo que tardó: así nunca
@@ -7600,13 +7612,49 @@ function hornearPiezaAbismo() {
     if (X.paso.it.next().done) {
       const S = X.paso.S; X.cola.shift(); X.paso = null;
       S.organosPos = S.tubos.flatMap(T => T.organos.map(o => { const p = A.puntoEn(T.C, o.s), r = T.r(o.s); return { x: p.x + p.nx * r * o.v, y: p.y + p.ny * r * o.v, r: r * 0.62, ox: 0, oy: 0 }; }));
+      if (S.cuerpo) fundirPuntasCuerpo(S);   // v350
       X.estrenar = { S, imgs: [S.piel, S.luz] };
     }
   }
   const t1 = performance.now(); X.horno = t1 + Math.max(10, (t1 - t0) * 3);
 }
+function claveCuerpo(L, H) { return Math.round(L) + 'x' + Math.round(H * 10); }
+// Las puntas del tramo se funden con el agua (como el cuerpo de antes: el frente, en 1,7 veces su medio alto; la cola,
+// en 60 m): se borra con un degradado a lo largo, una vez, al acabar de pintarlo
+function fundirPuntasCuerpo(C) {
+  const b = C.caja, L = C.L;
+  for (const img of [C.piel, C.luz]) {
+    const c = img.getContext('2d'), k = img.width / (b.x1 - b.x0), X = x => (x - b.x0) * k, g = c.createLinearGradient(0, 0, img.width, 0);
+    const pon = (x, a) => g.addColorStop(clamp(X(x) / img.width, 0, 1), `rgba(0,0,0,${a})`);
+    pon(b.x0, 0); for (let i = 0; i <= 6; i++) pon(i / 6 * FUNDE_COLA, suave01(i / 6)); for (let i = 0; i <= 6; i++) pon(L - C.H * FUNDE_MORRO * (1 - i / 6), suave01(1 - i / 6)); pon(b.x1, 0);
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-in'; c.fillStyle = g; c.fillRect(0, 0, img.width, img.height); c.restore();
+  }
+}
+// El tramo de cuerpo en primer plano (carga o posado). Devuelve false si aún no está pintado (entonces, el de antes)
+function cuerpoNuevo(P) { const X = ESC_ABISMO, C = X.cuerpos && X.cuerpos[claveCuerpo(P.L, P.H)]; return C && C.listo ? C : null; }
+function estamparCuerpo(C, P, sx, sy, E, img, alfa, compo) {
+  const b = C.caja;
+  ctx.save(); ctx.translate(sx(P.bx), sy(P.by)); ctx.scale(P.dir, 1);   // el frente en el sitio del cuerpo; de espaldas si va a la izquierda
+  ctx.globalAlpha = Math.min(1, alfa); if (compo) ctx.globalCompositeOperation = compo;
+  ctx.drawImage(img, (b.x0 - P.L) * E, b.y0 * E, (b.x1 - b.x0) * E, (b.y1 - b.y0) * E);
+  ctx.restore();
+}
+function dibujarCuerpoNuevo(P, sx, sy, E) {
+  const C = cuerpoNuevo(P); if (!C) return false;
+  if (sy(P.by + P.H * 1.1) < -20 || sy(P.by - P.H * 1.1) > H + 20) return true;
+  estamparCuerpo(C, P, sx, sy, E, C.piel, 1);
+  return true;
+}
+// Su luz, y su forma tenue (aunque estés a oscuras, se ve que es enorme), en la capa aditiva
+function brillosCuerpoNuevo(P, sx, sy, E, flash) {
+  const C = cuerpoNuevo(P); if (!C) return false;
+  if (sy(P.by + P.H * 1.1) < -20 || sy(P.by - P.H * 1.1) > H + 20) return true;
+  estamparCuerpo(C, P, sx, sy, E, C.piel, 0.22 + 0.15 * flash, 'lighter');
+  estamparCuerpo(C, P, sx, sy, E, C.luz, 0.75 + 0.5 * flash, 'lighter');
+  return true;
+}
 function liberarEscenaAbismo() {
-  const X = ESC_ABISMO; X.S = X.cola = X.nuc = X.ancla = X.paso = X.estrenar = null; X.latidos = []; X.estado = null; X.flashAnt = 0; X.lienzoListo = false;
+  const X = ESC_ABISMO; X.S = X.cola = X.nuc = X.ancla = X.paso = X.estrenar = X.per = X.cuerpos = null; X.latidos = []; X.estado = null; X.flashAnt = 0; X.lienzoListo = false;
   if (typeof LIENZO_ESC_ABISMO !== 'undefined' && LIENZO_ESC_ABISMO) { LIENZO_ESC_ABISMO.width = LIENZO_ESC_ABISMO.height = 0; LIENZO_ESC_ABISMO = null; }
   for (const q in X.niv) X.niv[q] = 0;
 }
@@ -7665,9 +7713,10 @@ function actualizarEscenaAbismo(dt) {
   n.cocito = lerp(n.cocito, est === 'cocito' ? 1 : 0, Math.min(1, dt * 2));
   if (est === 'retirada') { X.retT += dt; n.hundir = Math.min(4, X.retT * 0.6); } else n.hundir = lerp(n.hundir, 0, Math.min(1, dt * 0.5));   // se hunde, pero no se va
   // La escena te acompaña despacio: al moverte se nota el parallax y, al pararte, vuelve a rodearte
-  const a = X.ancla, fa = Math.min(1, dt * 0.2);
-  a.x += (cam.x - a.x) * fa; a.y += (cam.y - a.y) * fa;
-  a.x = clamp(a.x, cam.x - 60, cam.x + 60); a.y = clamp(a.y, cam.y - 60, cam.y + 60);
+  // v349: la escena, fija en el mundo (antes seguía a la cámara y, al moverte, parecía ir pegada al submarino). Solo en
+  // vertical, y solo casi parado, se recoloca muy despacio: así el núcleo vuelve a quedar a la vista en el combate
+  const a = X.ancla;
+  if (Math.hypot(I.sub.vx, I.sub.vy) < 1) a.y += (cam.y - a.y) * Math.min(1, dt * 0.12);
   // Cada destello del cristal (latido, pulso de su llamada, respuesta, calma, latido de Cocito) sale del núcleo
   const fc = I.flashCristal || 0;
   if (fc > X.flashAnt + 0.25) latidoEscenaAbismo(clamp(fc, 0.4, 1.6));
@@ -7686,7 +7735,22 @@ function vistaEscAbismo(S, ox, oy, E) {
   dx += S.base || 0;
   dy += n.hundir * (S.capa === 'lejos' ? 1.2 : S.capa === 'medio' ? 2.6 : 4.5);   // al retirarse, se hunde (lo cercano, más deprisa)
   dy -= n.cocito * (S.capa === 'lejos' ? 30 : 42);   // en Cocito, arriba: el suelo queda libre
-  return { X: ox + (dx - (cam.x - X.ancla.x) * p) * E, Y: oy + (dy - (cam.y - X.ancla.y) * p) * E };
+  let ux = dx - (cam.x - X.ancla.x) * p, uy = dy - (cam.y - X.ancla.y) * p;
+  // v349: cada estructura, en la copia más cercana a la vista (se repite cada P metros de su capa)
+  const P = periodoEscAbismo(S.capa, E), b = S.caja;
+  if (b) { const cx = (b.x0 + b.x1) / 2 + ux, cy = (b.y0 + b.y1) / 2 + uy; ux -= Math.round(cx / P.x) * P.x; uy -= Math.round(cy / P.y) * P.y; }
+  return { X: ox + ux * E, Y: oy + uy * E };
+}
+// Cada cuánto se repite una capa: lo que mide su estructura más grande más lo que se ve de la pantalla (y un margen),
+// para que una copia nunca se vea a la vez que el original ni aparezca de golpe dentro de la pantalla
+function periodoEscAbismo(capa, E) {
+  const X = ESC_ABISMO, clave = capa + (W / E | 0) + 'x' + (H / E | 0);
+  if (!X.per) X.per = {};
+  if (X.per[clave] && X.per[clave].fijo) return X.per[clave];
+  let mx = 0, my = 0, todo = true;
+  for (const S of X.S) if (S.capa === capa) { if (!S.caja) { todo = false; continue; } mx = Math.max(mx, S.caja.x1 - S.caja.x0); my = Math.max(my, S.caja.y1 - S.caja.y0); }
+  const P = { x: Math.max(mx, 200) + W / E + 30, y: Math.max(my, 200) + H / E + 30, fijo: todo };
+  return (X.per[clave] = P);
 }
 function estamparEscAbismo(c, S, img, o, alfa, E, compo) {
   if (alfa < 0.01) return;
@@ -8363,7 +8427,7 @@ function dibujarAbismo(j, sx, sy, E, yTop, yBot) {
   dibujarGrietas(sx, sy, E, inm.t, false);
   if (!j.cuerpo && !(inm.polvoAbismo && inm.polvoAbismo.length)) return;
   ctx.save(); recorteAgua(sx, sy, E, yTop, yBot);   // v184: entra y sale por las paredes (solo se ve en el agua)
-  if (j.cuerpo) dibujarCuerpoAbismo(j.cuerpo, sx, sy, E, inm.t);
+  if (j.cuerpo && !dibujarCuerpoNuevo(j.cuerpo, sx, sy, E)) dibujarCuerpoAbismo(j.cuerpo, sx, sy, E, inm.t);   // v350
   dibujarPolvoAbismo(sx, sy, E, false);
   ctx.restore();
 }
@@ -8389,7 +8453,7 @@ function brillosAbismo(sx, sy, E, yTop, yBot, t) {
   dibujarGrietas(sx, sy, E, t, true);
   if (j.cuerpo || (I.polvoAbismo && I.polvoAbismo.length)) {
     ctx.save(); recorteAgua(sx, sy, E, yTop, yBot);   // v184: igual que en la capa normal, solo en el agua
-    if (j.cuerpo) brillosCuerpo(j.cuerpo, sx, sy, E, t, Math.max(flash, 0.5), true, null);   // en primer plano, también su forma: aunque estés a oscuras, se ve que es enorme
+    if (j.cuerpo && !brillosCuerpoNuevo(j.cuerpo, sx, sy, E, flash)) brillosCuerpo(j.cuerpo, sx, sy, E, t, Math.max(flash, 0.5), true, null);   // en primer plano, también su forma: aunque estés a oscuras, se ve que es enorme
     dibujarPolvoAbismo(sx, sy, E, true);   // las esquirlas de cristal que arranca de la pared
     ctx.restore();
   }
