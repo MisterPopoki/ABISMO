@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v355</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v357</span></p>
     </div>
   </div>
 
@@ -4236,6 +4236,8 @@ const Sonido = {
     let cerca = null, dc = 1e9;
     if (activo) for (const cr of I.fauna) if (cr.estado === 'persecucion') { const dd = Math.hypot(cr.x - s.x, cr.y - s.y); if (dd < dc) { dc = dd; cerca = cr; } }
     if (activo && I.jefe && I.jefe.J.tipo !== 'abismo' && I.jefe.estado !== 'espera' && I.jefe.estado !== 'vencido') { const j = I.jefe, dd = Math.hypot(j.x - s.x, j.y - s.y); if (dd < dc) { dc = dd; cerca = { e: { tam: j.J.tam }, x: j.x, vx: j.vx, vy: j.vy }; } }
+    if (cerca && !this.acechoAnt && PRF.on) sonidoAlInforme('acecho (' + (cerca.e.n || 'jefe') + ')', []);   // v356
+    this.acechoAnt = !!cerca;
     if (cerca) {
       const tam = cerca.e.tam || 2, prox = clamp(1 - dc / 40, 0, 1);
       this.hacia(S.ac.gain, 0.09 * prox * prox * clamp(tam / 4, 0.4, 1.6), 0.15);
@@ -4252,21 +4254,26 @@ const Sonido = {
   // Crujido del casco: un chirrido metálico (ruido por un filtro muy estrecho que barre hacia abajo) con un golpe grave.
   // fuerza 0-1: cuanto más cerca del límite (o por debajo), más largo, grave y fuerte.
   crujido(fuerza, bus = 'sub', vol = 1) {
+    // v357: rehecho. Antes, ruido por dos filtros muy estrechos que barrían hacia abajo: silbaba como un «tiuuu»
+    // electrónico. Ahora, chapa que cede: un chasquido seco al empezar, un «crrr» a tirones por filtros anchos (más grave
+    // y con un barrido corto), el timbre corto y apagado de la chapa y el golpe sordo de la estructura. ~3 dB más bajo.
     if (!this.listo || !G.opciones.sonido) return;
-    const c = this.ctx, t0 = c.currentTime, dur = 0.35 + 0.9 * fuerza + Math.random() * 0.3;
+    const c = this.ctx, t0 = c.currentTime + 0.01, dur = 0.3 + 0.6 * fuerza + Math.random() * 0.25, lado = (Math.random() - 0.5) * 1.2;
+    this.rafaga(t0, { buf: 'blanco', tipo: 'highpass', f0: 1400, q: 0.7, vol: 0.22 * (0.5 + 0.5 * fuerza) * vol, dur: 0.04, ataque: 0.001, pan: lado, bus });   // el chasquido
     const src = c.createBufferSource(); src.buffer = this.buf.blanco;
-    const bp = this.filtro('bandpass', 0, 22 + 18 * Math.random()), bp2 = this.filtro('bandpass', 0, 30), g = this.ganancia(0), pan = c.createStereoPanner();
-    const f0 = 700 + Math.random() * 900 - 250 * fuerza, f1 = f0 * (0.35 + Math.random() * 0.25);
+    const bp = this.filtro('bandpass', 0, 4 + Math.random() * 2), bp2 = this.filtro('bandpass', 0, 6), g = this.ganancia(0), pan = c.createStereoPanner();
+    const f0 = 380 + Math.random() * 320 - 120 * fuerza, f1 = f0 * (0.65 + Math.random() * 0.15);
     bp.frequency.setValueAtTime(f0, t0); bp.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
     bp2.frequency.setValueAtTime(f0 * 1.52, t0); bp2.frequency.exponentialRampToValueAtTime(f1 * 1.52, t0 + dur);   // segundo modo de vibración de la chapa
-    // envolvente a tirones: el metal no cruje liso, cede a saltos
-    const pico = (0.35 + 0.65 * fuerza) * 3.2 * vol;   // el filtro tan estrecho se come casi toda la energía: hace falta mucha ganancia
+    // envolvente a tirones, con huecos: el metal no cruje liso, cede a saltos
+    const pico = (0.35 + 0.65 * fuerza) * 1.3 * vol;
     g.gain.setValueAtTime(0.0001, t0);
-    for (let i = 0, t = t0; t < t0 + dur; i++) { t += 0.03 + Math.random() * 0.07; g.gain.linearRampToValueAtTime(pico * (0.3 + Math.random() * 0.7), t); }
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.15);
-    pan.pan.value = (Math.random() - 0.5) * 1.2;
+    for (let t = t0; t < t0 + dur; ) { t += 0.02 + Math.random() * 0.05; g.gain.linearRampToValueAtTime(pico * (Math.random() < 0.3 ? 0.05 : 0.3 + Math.random() * 0.7), t); }
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.1);
+    pan.pan.value = lado;
     src.connect(bp); src.connect(bp2); bp.connect(g); bp2.connect(g); g.connect(pan); pan.connect(this.bus[bus]);
-    src.start(t0, Math.random() * 3); src.stop(t0 + dur + 0.3);
+    src.start(t0, Math.random() * 3); src.stop(t0 + dur + 0.2);
+    this.chapa(t0, 150 + Math.random() * 60, 0.05 * (0.4 + fuerza) * vol, 0.6, { corte: 1400, bus, pan: lado });   // el timbre de la chapa (mucho acero: grave)
     // golpe grave: la estructura entera acomodándose a la presión
     const o = c.createOscillator(), og = this.ganancia(0); o.type = 'sine';
     o.frequency.setValueAtTime(70 + Math.random() * 20, t0); o.frequency.exponentialRampToValueAtTime(32, t0 + 0.5);
@@ -5312,11 +5319,12 @@ function actualizar(dt) {
   if (d > 4000) { if (I.tSenal === undefined) I.tSenal = 20 + Math.random() * 40; I.tSenal -= dt; if (I.tSenal <= 0) { senalLucia(d); I.tSenal = 90 + Math.random() * 150; } }
   // Crujidos metálicos al pasar junto a un naufragio (15.4.2)
   for (const m of Fosa.mesetas()) if (m.barco && !m.barco.estacion && Math.abs(m.y - d) < 25 && Math.abs(Fosa.barcoDe(m).x - s.x) < 30 && Math.random() < dt * 0.12) Sonido.crujido(0.25, 'amb', 0.45);
-  // Crujidos del casco cerca del límite (15.4.1): empiezan al 80 % de la profundidad segura y van a más;
+  // Crujidos del casco cerca del límite (15.4.1): v357, empiezan al 90 % de la profundidad segura (antes, 80 %: con un
+  // casco de 13.500 m sonaban en todo Cocito), muy espaciados al principio (al menos 3 s entre uno y otro) y van a más;
   // por debajo de ella son casi continuos, largos y graves. Avisan de oído antes que la barra.
   I.crujido -= dt;
-  if (ratio > 0.8 && I.crujido <= 0 && Math.random() < dt * (ratio - 0.78) * 2.5) {
-    Sonido.crujido(clamp((ratio - 0.8) / 0.35, 0, 1)); I.crujido = ratio > 1 ? 0.5 : 1;
+  if (ratio > 0.9 && I.crujido <= 0 && Math.random() < dt * (ratio - 0.88) * 2.5) {
+    Sonido.crujido(clamp((ratio - 0.9) / 0.25, 0, 1)); I.crujido = ratio > 1 ? 0.5 : 3;
   }
 
   // Temperatura (4.3bis): la cabina pierde calor hacia el agua; la calefacción lo repone gastando batería
@@ -32947,6 +32955,29 @@ spriteEstacion = prfEnv('estación', spriteEstacion); precalentarPecios = prfEnv
 nodosChunk = prfEnv('tramo nuevo', nodosChunk); decorChunk = prfEnv('tramo nuevo', decorChunk);
 vetasCueva = prfEnv('vetas de cueva', vetasCueva); nodosCueva = prfEnv('vetas de cueva', nodosCueva); alijosCueva = prfEnv('vetas de cueva', alijosCueva);
 spriteCons = prfEnv('sprite', spriteCons); spriteFormacion = prfEnv('sprite', spriteFormacion); spriteRecol = prfEnv('sprite', spriteRecol); spriteVeta = prfEnv('sprite', spriteVeta);
+// v356 · Sonidos en el informe: los que se cuentan (no las piezas internas de otros sonidos ni la música, que va aparte)
+const SONIDOS_INTERNOS = new Set(['iniciar', 'ruido', 'fuente', 'filtro', 'ganancia', 'osc', 'montar', 'montarMusica', 'pista', 'sonarPista',
+  'precargarFinal', 'desbloquear', 'apartarMusica', 'actualizarMusica', 'cargarMuestras', 'bucleSinCostura', 'aplanar', 'montarMuelle', 'hacia',
+  'actualizar', 'rafaga', 'golpe', 'chapa', 'blup', 'dienteBroca', 'cargarEfectos', 'fundirEfecto', 'soltarEfectos', 'cargarFijos', 'fijo', 'emisorFin']);
+function sonidoAlInforme(k, a) {
+  const R = RENDIM.inf; if (!R || R.inm !== inm || !inm) return;
+  let nom = k;
+  if (k === 'tono' || k === 'pitidoAlarma') {
+    // quién lo pide: la primera función de la pila que no es del propio Sonido (si lo pide otro sonido, ya cuenta ese)
+    const pila = (new Error().stack || '').split('\n').slice(2);
+    let quien = '?';
+    for (const l of pila) { const m = l.match(/at (?:new )?([\w$.<>]+)/); if (!m || m[1].includes('sonidoAlInforme') || m[1].startsWith('Sonido.')) continue; quien = m[1]; break; }   // (Sonido.…: las envolturas)
+    if (quien.startsWith('Object.')) return;   // lo pide otro sonido (ya cuenta ese)
+    nom = k === 'tono' ? `pitido ${Math.round(a[0])} Hz ${a[2] || 'sine'} (${quien})` : `alarma ${Math.round(a[0])} Hz${a[2] ? ' urgente' : ''} (${quien})`;
+  } else if (k === 'lanzar' || k === 'efecto') nom = `grabación ${a[0]}`;
+  const S = R.snd || (R.snd = {}), y = inm.sub.y, e = S[nom] || (S[nom] = { n: 0, y0: y, y1: y, coc: 0 });
+  e.n++; if (y < e.y0) e.y0 = y; if (y > e.y1) e.y1 = y; if (G.cocito && y > BAL.fondo) e.coc++;
+}
+for (const k of Object.keys(Sonido)) {
+  if (typeof Sonido[k] !== 'function' || SONIDOS_INTERNOS.has(k)) continue;
+  const fn = Sonido[k];
+  Sonido[k] = function (...a) { if (PRF.on) sonidoAlInforme(k, a); return fn.apply(this, a); };
+}
 // v310 · Informe de la inmersión: medias por tramo, los 5 peores fotogramas y los 3 segundos más lentos, y si los tirones
 // caen en zona nueva (bajando por donde aún no habías pasado en esta inmersión) o en zona ya vista. Así se distingue lo que
 // se prepara la primera vez (texturas, mapas, sprites) de lo que cuesta siempre.
@@ -32989,10 +33020,15 @@ function informeRendimientoHTML(ultima) {   // ultima: el de la última inmersi�
   lin.push('PEORES FOTOGRAMAS');
   for (const T of R.tir) { const d = prfTexto(T.x, 3); lin.push(`${Math.round(T.ms)} ms a ${fmt(T.y)} m (${T.nueva ? 'zona nueva' : 'ya vista'}${T.hueco ? ` · hueco ${Math.round(T.hueco)}` : ''}): ${prfTexto(T.v, 4) || '—'}${d ? ` | de ello: ${d}` : ''}${T.ev ? ` | sucesos: ${T.ev.join(', ')}` : ''}`); }
   lin.push('');
-  lin.push('SEGUNDOS MÁS LENTOS');
+  lin.push('SEGUNDOS MÁS LENTOS');   // (v356: los sonidos, al final)
   for (const L of R.lentos) {
     const m = {}; for (const k in L.v) m[k] = L.v[k] / L.n; const d = prfTexto(L.x, 3);
     lin.push(`${Math.round(L.fps)} fps a ${fmt(L.y)} m · ${L.n} fotogramas · juego ${f1(L.ms)} ms y peor ${Math.round(L.peor)}: ${prfTexto(m, 4, true) || '—'}${d ? ` | preparaciones (suma del segundo): ${d}` : ''}${L.ev.length ? ` | sucesos: ${L.ev.join(', ')}` : ''}`);
+  }
+  if (R.snd) {   // v356
+    const L = Object.entries(R.snd).sort((a, b) => b[1].n - a[1].n);
+    lin.push(''); lin.push(`SONIDOS (los que más han sonado; ${L.length} distintos)`);
+    for (const [k, e] of L.slice(0, 30)) lin.push(`${e.n}× ${k} · ${fmt(e.y0)}${e.y1 - e.y0 > 5 ? `–${fmt(e.y1)}` : ''} m${e.coc ? ` · en Cocito ${e.coc}` : ''}`);
   }
   return `<h3 class="inf-rend-tit">Rendimiento de ${ultima ? 'la última inmersión' : 'esta inmersión'} <span>(modo desarrollador)</span></h3><pre class="inf-rend">${escapar(lin.join('\n'))}</pre><div class="acciones inf-rend-acc"><button class="boton" type="button" data-modal="copiarInforme">Copiar informe</button></div>`;
 }
