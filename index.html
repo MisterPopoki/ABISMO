@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v353</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v354</span></p>
     </div>
   </div>
 
@@ -4871,7 +4871,7 @@ const Sonido = {
   // El fallo eléctrico: el grabado, con el tono algo cambiado cada vez para que no canse; si no está, el pitido de antes
   falloElectrico() {
     this.cargarFijos();
-    if (!this.fijo('falloElectrico', 0.6, 0.93 + Math.random() * 0.14)) this.tono(140, 0.18, 'sawtooth', 0.05);
+    if (!this.fijo('falloElectrico', 0.42, 0.93 + Math.random() * 0.14)) this.tono(140, 0.18, 'sawtooth', 0.05);
   },
   // El suelo cruje: chasquidos sueltos y un gemido grave de roca
   crujeSuelo() {
@@ -7275,12 +7275,13 @@ const ARTE_ABISMO = (() => {
         g.addColorStop(u, mezcla(clamp(0.1 * sombraL + brillo + rim, 0, 1)));
       }
       c.fillStyle = g; c.fill();
-      if (i % 14 === 13) yield;
+      if (i % 7 === 6) yield;   // v354: antes cada 14 tramos
     }
     yield;
     // rugosidad: vetas y poros alargados en el sentido del tubo
     const fin = C[C.length - 1].s;
     for (let n = Math.floor(fin * T.r(fin / 2) * 0.55); n > 0; n--) {
+      if (n % 250 === 0) yield;   // v354: en los tubos grandes son miles de trazos
       const s = rr() * fin, p = puntoEn(C, s), r = T.r(s), v = (rr() * 2 - 1) * 0.92, x = p.x + p.nx * r * v, y = p.y + p.ny * r * v;
       const l = (0.4 + rr() * 1.6) * (1 - v * v * 0.6), w = 0.08 + rr() * 0.22, oscuro = rr() < 0.62;
       c.strokeStyle = oscuro ? `rgba(0,6,8,${0.18 + rr() * 0.25})` : `rgba(140,200,190,${0.05 + rr() * 0.09})`; c.lineWidth = w;
@@ -7304,6 +7305,7 @@ const ARTE_ABISMO = (() => {
     yield;
     // corteza: crestas cortas perpendiculares al tubo (como la piel de un árbol muy viejo), luz arriba y sombra abajo
     for (let n = Math.floor(fin * T.r(fin / 2) * 0.35); n > 0; n--) {
+      if (n % 250 === 0) yield;   // v354
       const s = rr() * fin, p = puntoEn(C, s), r = T.r(s), v = (rr() * 2 - 1) * 0.85, l = r * (0.08 + rr() * 0.2), x = p.x + p.nx * r * v, y = p.y + p.ny * r * v;
       c.lineWidth = Math.max(0.05, r * (0.012 + rr() * 0.02));
       c.strokeStyle = 'rgba(0,4,6,.38)'; c.beginPath(); c.moveTo(x - p.nx * l, y - p.ny * l); c.quadraticCurveTo(x + p.tx * l * 0.3, y + p.ty * l * 0.3, x + p.nx * l, y + p.ny * l); c.stroke();
@@ -7409,13 +7411,14 @@ const ARTE_ABISMO = (() => {
     for (const T of E.tubos) { const q = cajaTubo(T, margen); b = { x0: Math.min(b.x0, q.x0), y0: Math.min(b.y0, q.y0), x1: Math.max(b.x1, q.x1), y1: Math.max(b.y1, q.y1) }; }
     E.caja = b;
     const mk = ppm => { const c = document.createElement('canvas'); c.width = Math.max(2, Math.ceil((b.x1 - b.x0) * ppm)); c.height = Math.max(2, Math.ceil((b.y1 - b.y0) * ppm)); const x = c.getContext('2d'); x.setTransform(ppm, 0, 0, ppm, -b.x0 * ppm, -b.y0 * ppm); return [c, x]; };
-    const [cp, xp] = mk(ppmPiel), [cl, xl] = mk(ppmLuz);
-    for (const T of E.tubos) { prepararTubo(T); }
+    const [cp, xp] = mk(ppmPiel); yield;   // v354: un paso por lienzo y por tubo preparado
+    const [cl, xl] = mk(ppmLuz); yield;
+    for (const T of E.tubos) { prepararTubo(T); yield; }
     for (const T of E.tubos) { yield* pintarPielPasos(xp, T, rng(T.sem + 7), tono); yield; }
     if (E.dibujoPiel) { E.dibujoPiel(xp, tono); yield; }
     for (const T of E.tubos) { pintarLuz(xl, T, rng(T.sem + 9)); yield; }
     if (E.dibujoLuz) E.dibujoLuz(xl);
-    for (const T of E.tubos) if (T.fundeIni || T.fundeFin) { fundirPuntasTubo(xp, T); fundirPuntasTubo(xl, T); yield; }   // v352
+    for (const T of E.tubos) if (T.fundeIni || T.fundeFin) { fundirPuntasTubo(xp, T); yield; fundirPuntasTubo(xl, T); yield; }   // v352 (v354: un lienzo por paso)
     E.piel = cp; E.luz = cl;
     // las venas, en coordenadas de capa, para los destellos que las recorren
     E.venas = E.tubos.flatMap(T => (T.venas || []).filter(V => V.pts.length > 8));
