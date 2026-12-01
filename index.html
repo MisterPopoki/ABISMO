@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v343</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v347</span></p>
     </div>
   </div>
 
@@ -3915,7 +3915,7 @@ const Sonido = {
     }
     // Combate: un jefe con su barra a la vista (el Guardián del Abismo no lleva música: se juega de oído)
     const j = I && enAgua && I.jefe, vis = j && !['llega', 'espera', 'vencido'].includes(j.estado);
-    const combate = vis && j.J.tipo !== 'abismo' ? j : null, abismo = j && j.J.tipo === 'abismo' && j.estado !== 'espera';
+    const combate = vis && j.J.tipo !== 'abismo' ? j : null, abismo = j && j.J.tipo === 'abismo' && j.estado !== 'espera' && !(j.estado === 'cocito' && j.t > 10);   // v347: en Cocito, a los 10 s
     if (this.combate && !combate) this.tTrasCombate = 6;   // al acabar, la música de la zona espera un poco antes de volver
     this.combate = combate ? combate.id : null; this.tTrasCombate = Math.max(0, this.tTrasCombate - paso);
     // Apartarse: algo que te persigue cerca, crujidos del casco al límite, un aviso de latido, la firma…
@@ -4729,22 +4729,31 @@ const Sonido = {
     this.rafaga(t0, { buf: 'marron', tipo: 'lowpass', f0: 45, f1: 130, q: 2, vol: 0.55, dur: 1.5, ataque: 1.2 });
   },
   // ---- El Guardián del Abismo ----
-  // Emisor del sonar mantenido: el tono limpio del transductor, con un eco corto; suena mientras se mantiene pulsado
+  // Emisor del sonar mantenido (v346): el transductor del submarino, en el registro grave de la firma de Lucía y de la
+  // llamada del Guardián, pero con voz propia. Al pulsar, un golpe sordo y un «bloop» (el tono cae un poco, como un
+  // sonar); luego un tono redondo con su octava y su quinta (para que se oiga en el altavoz del móvil), una ondulación
+  // lenta (el agua) y un eco oscuro. Suena mientras se mantiene pulsado.
   emisorIni() {
     if (!this.listo || !G.opciones.sonido) return null;
-    const c = this.ctx, t0 = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), g = this.ganancia(0), g2 = this.ganancia(0.25), lp = this.filtro('lowpass', 2400, 0.7);
-    const eco = c.createDelay(1), ecoG = this.ganancia(0.28); eco.delayTime.value = 0.23;
-    o.type = 'sine'; o.frequency.value = 880; o2.type = 'sine'; o2.frequency.value = 1320;
-    o.connect(g); o2.connect(g2); g2.connect(g); g.connect(lp); lp.connect(this.bus.sfx); lp.connect(eco); eco.connect(ecoG); ecoG.connect(eco); ecoG.connect(this.bus.sfx);
-    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.12, t0 + 0.012); g.gain.setTargetAtTime(0.08, t0 + 0.05, 0.2);
-    o.start(t0); o2.start(t0);
-    return { o, o2, g, ecoG, eco };
+    const c = this.ctx, t0 = c.currentTime, f = 165, g = this.ganancia(0), lp = this.filtro('lowpass', 1100, 0.7);
+    const eco = c.createDelay(1.5), ecoG = this.ganancia(0.3), ecoF = this.filtro('lowpass', 480, 0.5); eco.delayTime.value = 0.55;
+    const wow = c.createOscillator(), osc = []; wow.frequency.value = 0.9;
+    for (const [m, v, tipo] of [[1, 1, 'sine'], [2, 0.42, 'triangle'], [3, 0.14, 'sine']]) {
+      const o = c.createOscillator(), og = this.ganancia(v), wg = this.ganancia(f * m * 0.008); o.type = tipo;
+      o.frequency.setValueAtTime(f * m * 1.14, t0); o.frequency.exponentialRampToValueAtTime(f * m, t0 + 0.09);   // el «bloop»
+      wow.connect(wg); wg.connect(o.frequency); o.connect(og); og.connect(g); o.start(t0); osc.push(o);
+    }
+    g.connect(lp); lp.connect(this.bus.sfx); lp.connect(eco); eco.connect(ecoF); ecoF.connect(ecoG); ecoG.connect(eco); ecoG.connect(this.bus.sfx);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.15, t0 + 0.025); g.gain.setTargetAtTime(0.1, t0 + 0.1, 0.25);
+    wow.start(t0);
+    this.golpe(t0, 95, 60, 0.07, 0.25, 'sfx');   // el golpe sordo del transductor al arrancar
+    return { osc, wow, g, ecoG, eco };
   },
   emisorFin(h) {
     if (!h) return; const c = this.ctx, t = c.currentTime;
-    h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0001, h.g.gain.value), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-    h.o.stop(t + 0.15); h.o2.stop(t + 0.15);
-    setTimeout(() => { try { h.ecoG.disconnect(); h.eco.disconnect(); } catch (e) { } }, 2500);
+    h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0001, h.g.gain.value), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    for (const o of h.osc) o.stop(t + 0.2); h.wow.stop(t + 0.2);
+    setTimeout(() => { try { h.ecoG.disconnect(); h.eco.disconnect(); } catch (e) { } }, 3500);   // se apaga el eco
   },
   // Un pulso de su llamada: muy grave (con armónicos para que se oiga en el altavoz del móvil), con eco de pozo
   pulsoAbismo(largo) {
@@ -4811,6 +4820,36 @@ const Sonido = {
     for (const [f, v, d] of [[98, 0.06, 0], [147, 0.05, 0.4], [196, 0.045, 0.8], [294, 0.035, 1.2], [392, 0.025, 1.6], [587, 0.018, 2.0]]) this.tono(f, 4.5, 'sine', v, d);
     this.latido(0.6);
   },
+  // ---- v347: efectos grabados por el autor para el final, en sonido/ ----
+  // Se cargan al acercarse al Guardián (no al arrancar: decodificados ocupan unos 5 MB cada uno) y cada uno se suelta
+  // de la memoria al sonar. Si no están (la demo, una página abierta suelta), suena lo sintetizado de siempre.
+  EFECTOS: { inquietante: 'sonido/fx_guardian_inquietante.mp3', crujido: 'sonido/fx_crujido.mp3', caida: 'sonido/fx_rotura_caida.mp3',
+    impacto: 'sonido/fx_impacto_cocito.mp3', trasImpacto: 'sonido/fx_tras_impacto.mp3' },
+  efectos: {},
+  cargarEfectos() {
+    if (!this.listo || this.efectosPedidos) return; this.efectosPedidos = true;
+    for (const [k, url] of Object.entries(this.EFECTOS)) {
+      fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+        .then(ab => new Promise((ok, mal) => this.ctx.decodeAudioData(ab, ok, mal)))
+        .then(buf => { if (this.efectosPedidos) this.efectos[k] = buf; }).catch(() => { });
+    }
+  },
+  // Suena una vez y se suelta. Devuelve con qué fundirlo, o null si no está cargado (entonces, lo sintetizado)
+  efecto(k, vol = 1, bus = 'sfx') {
+    const b = this.efectos[k]; if (!b || !this.listo) return null;
+    this.efectos[k] = null;
+    if (!G.opciones.sonido) return { g: null, src: null };   // con el sonido quitado no suena (ni lo sintetizado)
+    const c = this.ctx, src = c.createBufferSource(), g = this.ganancia(vol);
+    src.buffer = b; src.connect(g); g.connect(this.bus[bus]); src.start(c.currentTime + 0.02);
+    src.onended = () => { try { g.disconnect(); } catch (e) { } };
+    return { g, src };
+  },
+  fundirEfecto(h, seg) {
+    if (!h || !h.g) return; const t = this.ctx.currentTime;
+    h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0001, h.g.gain.value), t); h.g.gain.linearRampToValueAtTime(0.0001, t + seg);
+    try { h.src.stop(t + seg + 0.05); } catch (e) { }
+  },
+  soltarEfectos() { this.efectos = {}; this.efectosPedidos = false; },
   // El suelo cruje: chasquidos sueltos y un gemido grave de roca
   crujeSuelo() {
     if (!this.listo || !G.opciones.sonido) return;
@@ -4827,12 +4866,12 @@ const Sonido = {
     for (let k = 0; k < 16; k++) { const t = t0 + 1 + Math.random() * 14; this.golpe(t, 60 + Math.random() * 40, 30, 0.2 + Math.random() * 0.25, 0.7, 'sfx', (Math.random() - 0.5) * 1.4); }
   },
   // La losa toca fondo: más largo, más sordo, más hondo
-  aterrizaje() {
+  aterrizaje(f = 1) {
     if (!this.listo || !G.opciones.sonido) return;
     const t0 = this.ctx.currentTime + 0.02;
-    this.golpe(t0, 36, 20, 1, 3, 'sfx'); this.golpe(t0 + 0.45, 30, 18, 0.6, 2.2, 'sfx');
-    this.rafaga(t0, { buf: 'marron', tipo: 'lowpass', f0: 240, f1: 50, q: 1, vol: 1, dur: 4, ataque: 0.01 });
-    this.crujido(0.9, 'sfx', 0.9);
+    this.golpe(t0, 36, 20, 1 * f, 3, 'sfx'); this.golpe(t0 + 0.45, 30, 18, 0.6 * f, 2.2, 'sfx');
+    this.rafaga(t0, { buf: 'marron', tipo: 'lowpass', f0: 240, f1: 50, q: 1, vol: 1 * f, dur: 4, ataque: 0.01 });
+    this.crujido(0.9 * f, 'sfx', 0.9);
   },
   // El sedimento que sigue cayendo encima: un siseo continuo que se va haciendo grave y se apaga
   siseo() {
@@ -5301,6 +5340,7 @@ function actualizar(dt) {
   actualizarJefe(dt);
   if (DEMO) topeDemo();   // y otra vez después de los jefes y la fauna, que también pueden mover el submarino
   actualizarCocito(dt);   // el latido, los hilos y la firma en la cavidad de debajo del fondo
+  actualizarEscenaAbismo(dt);   // v346: el Guardián en escena (combate y Cocito)
   I.tLogros = (I.tLogros || 0) + dt; if (I.tLogros > 0.5) { vigilarLogros(I.tLogros); I.tLogros = 0; }
   actualizarSonar(dt);
   actualizarBurbujas(dt);
@@ -6826,7 +6866,6 @@ function iniciarAbismo(j, J, s) {
     tLatido: 5, preAvisado: false, patron: null, resp: [], cuerpo: null, final: false, latidoFx: 0, fallos: 0,
     tPasada: lerp(J.pasada[0], J.pasada[1], Math.random()), avisos: {} });
   I.emisorEventos = []; I.flashCristal = 0;
-  pasadaAbismo({ p: 0.74, v: 10, oy: 2, H: 30 });   // la primera: cerca, lenta y enorme
   toast(TR("Algo enorme pasa tras las paredes, como un glaciar. En cada pliegue brilla algo verde"), 'mal');
 }
 function actualizarAbismo(j, dt) {
@@ -6857,8 +6896,7 @@ function actualizarAbismo(j, dt) {
   j.alarma = clamp(j.alarma, 0, 1);
   latidoAbismo(j, J, s, dt);
   j.tPasada -= dt;
-  if (j.tPasada <= 0 && j.estado !== 'carga') { pasadaAbismo(); const P = j.fase2 ? J.pasadaFase2 : J.pasada; j.tPasada = lerp(P[0], P[1], Math.random()); }
-  presenciaAbismo(I);   // v343
+  if (j.tPasada <= 0 && j.estado !== 'carga') { deslizarAbismo(); const P = j.fase2 ? J.pasadaFase2 : J.pasada; j.tPasada = lerp(P[0], P[1], Math.random()); }   // v346: se mueve una de sus estructuras
   for (const e of (I.emisorEventos || []).splice(0)) respuestaAbismo(j, J, e.largo);
   switch (j.estado) {
     case 'llega':
@@ -6988,7 +7026,7 @@ function latidoAbismo(j, J, s, dt) {
   j.tLatido -= dt;
   if (fuerte && j.tLatido <= J.preLatido && !j.preAvisado) { j.preAvisado = true; Sonido.preLatido(); }
   if (j.tLatido > 0) return;
-  j.preAvisado = false; j.latidoFx = 1; j.latidoFuerte = fuerte; I.flashCristal = Math.max(I.flashCristal, fuerte ? 1 : 0.45);
+  j.preAvisado = false; j.latidoFx = 1; j.latidoFuerte = fuerte; I.flashCristal = Math.max(I.flashCristal, fuerte ? 1.5 : 0.9); j.olaT = I.t;   // v346: más luz
   const a = j.alarma; j.tLatido = lerp(lerp(J.latido[0], J.latidoAlarma[0], a), lerp(J.latido[1], J.latidoAlarma[1], a), Math.random());
   Sonido.latido(fuerte ? 1 : 0.45); I.sacudida = Math.max(I.sacudida, fuerte ? 0.35 : 0.1);
   if (!fuerte) return;
@@ -7036,7 +7074,7 @@ function finalAbismo(j, J, s, dt) {
       const front = P.bx, tail = P.bx - P.dir * P.L;
       I.grieta.a = Math.min(I.grieta.a, Math.min(front, tail + P.dir * 0)); I.grieta.b = Math.max(I.grieta.b, Math.max(front, tail));   // el suelo se agrieta por donde pasa
       const E = cam.esc * dpr;
-      if ((tail - cam.x) * P.dir > W / 2 / E + 12) { j.cuerpo = null; j.estado = 'cede'; j.t = 0; Sonido.crujeSuelo(); toast(TR("El suelo cruje bajo el peso que acaba de pasar…"), 'mal'); }
+      if ((tail - cam.x) * P.dir > W / 2 / E + 12) { j.cuerpo = null; j.estado = 'cede'; j.t = 0; j.sCruje = Sonido.efecto('crujido', 0.9) || (Sonido.crujeSuelo(), null); toast(TR("El suelo cruje bajo el peso que acaba de pasar…"), 'mal'); }
       break;
     }
     case 'cede':
@@ -7044,7 +7082,7 @@ function finalAbismo(j, J, s, dt) {
       I.sacudida = Math.max(I.sacudida, 0.1 + j.t * 0.12);
       if (j.t > 2.8) {
         inm.derrumbe = { y: BAL.fondo, v: 0, t: 0 }; cacheNodos.clear(); I.cortinas = []; I.camY = null;
-        j.estado = 'derrumbe'; j.t = 0; Sonido.derrumbe();
+        j.estado = 'derrumbe'; j.t = 0; Sonido.fundirEfecto(j.sCruje, 1.5); j.sCaida = Sonido.efecto('caida', 1) || (Sonido.derrumbe(), null);   // v347
         toast(TR("No es una grieta: es el suelo. Cae, y tú con él. Las hélices se ahogan en el lodo"), 'mal');
       }
       break;
@@ -7056,12 +7094,16 @@ function finalAbismo(j, J, s, dt) {
       if (s.y < obj) s.y = Math.min(obj, s.y + Math.max(D.v + 8, 20) * dt);
       s.vy = D.v; s.vx *= Math.exp(-1.2 * dt);
       cortinasSedimento(dt, D);
+      // v347: el impacto grabado tarda ~2,9 s en llegar a lo más fuerte: se lanza antes, para que coincida con tocar fondo
+      if (!j.sImpacto && Sonido.efectos.impacto && (C.suelo - D.y) / Math.max(D.v, 1) < 2.9) j.sImpacto = Sonido.efecto('impacto', 1);
       if (D.y >= C.suelo) aterrizarCocito(j);
       break;
     }
     case 'cocito':   // ya abajo: llueve sedimento un rato, el polvo se posa, se ve la cavidad y, al rato, la pantalla de fin
       cortinasSedimento(dt, null, clamp(1 - j.t / 7, 0, 1));
-      if (j.t > 2.2 && !j.avisos.siseo) { j.avisos.siseo = true; Sonido.siseo(); }
+      if (j.t > 0.5 && !j.avisos.tras) { j.avisos.tras = true; j.sTras = Sonido.efecto('trasImpacto', 0.45, 'amb'); }   // v347: bajito
+      if (j.t > 2.2 && !j.avisos.siseo) { j.avisos.siseo = true; if (!j.sTras) Sonido.siseo(); }
+      if (j.t > 10 && !j.avisos.musica) { j.avisos.musica = true; Sonido.frase = { on: true, t: 90, nueva: true }; }   // v347: da paso a la música de la fosa
       if (j.t > 8 && !j.avisos.ve) { j.avisos.ve = true; toast(TR("El siseo se apaga. Delante hay agua. Y cristal, hasta donde llega la luz"), 'oro'); I.cocitoLatido = 0.6; }
       if (j.t > 12 && !j.avisos.supera) {
         j.avisos.supera = true; const A = j.avisoFinal; if (A) avisosJefeSuperado(j, A.como, A.pago, A.botin, A.trofeo);
@@ -7078,7 +7120,7 @@ function aterrizarCocito(j) {
   inm.derrumbe = null; G.cocito = true; cacheNodos.clear(); Fosa._pz = null; I.cocitoDatos = null;
   s.y = Math.min(s.y, BAL.cocito.suelo - 1.8 - 0.05); s.vy = 0; s.vx = 0;
   I.polvo = 1; I.sacudida = 1.1; I.fallo.luces = Math.max(I.fallo.luces, 1.2);
-  Sonido.aterrizaje();
+  Sonido.fundirEfecto(j.sCaida, 0.8); Sonido.aterrizaje(j.sImpacto ? 0.5 : 1);   // v347: con el impacto grabado, el golpe seco a la mitad
   superarJefe(j, 'victoria', true);   // queda guardado ya (aunque salgas ahora); los avisos, cuando se pose el polvo
   j.estado = 'cocito'; j.t = 0;
   toast(`${fmt(BAL.cocito.suelo)} m`, 'oro');   // v185: con el formato de cada idioma
@@ -7099,7 +7141,651 @@ function cortinasSedimento(dt, D, lluvia = 0) {
   I.polvo = Math.max(0, (I.polvo || 0) - dt / 10);
 }
 
+// =====================================================================================================================
+// v346 · El Guardián del Abismo: su cuerpo (el módulo de la muestra aprobada por el autor, sin cambios de dibujo).
+//
+// Idea: el escenario ES el cuerpo. Estructuras colosales (arcos, una columna con costillas, raíces, un núcleo de luz)
+// repartidas en tres capas de profundidad (parallax): lejana, media y cercana (por delante del submarino). Nunca se ve
+// una entera ni dónde empieza el cuerpo.
+//
+// Rendimiento (móvil): cada estructura se pinta UNA vez en dos imágenes guardadas: «piel» (la superficie con su volumen,
+// anillos, rugosidad y espinas) y «luz» (venas, fotóforos y cristal, para la capa aditiva). Por fotograma solo se
+// estampan (drawImage) con su desplazamiento y su brillo, más unos pocos destellos que recorren las venas.
+//
+// Coordenadas: cada capa tiene su propio espacio en «metros de pantalla» (m a escala de esa capa); la capa se desplaza
+// p veces lo que se mueve la cámara (p < 1 lejos, p > 1 delante).
+// =====================================================================================================================
+
+const ARTE_ABISMO = (() => {
+  // ---- utilidades -----------------------------------------------------------------------------------------------
+  function rng(sem) { let a = sem >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+  const suave = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+  // Catmull-Rom: una curva suave por los puntos de control, muestreada cada ~paso m. Devuelve puntos con su tangente,
+  // su normal y su distancia acumulada (s).
+  function curva(ctrl, paso = 0.6) {
+    const P = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]], out = [];
+    for (let i = 1; i < P.length - 2; i++) {
+      const [p0, p1, p2, p3] = [P[i - 1], P[i], P[i + 1], P[i + 2]], L = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), n = Math.max(2, Math.ceil(L / paso));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+        out.push({ x: f(p0[0], p1[0], p2[0], p3[0]), y: f(p0[1], p1[1], p2[1], p3[1]) });
+      }
+    }
+    out.push({ x: ctrl[ctrl.length - 1][0], y: ctrl[ctrl.length - 1][1] });
+    let s = 0;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+      out[i].tx = dx / l; out[i].ty = dy / l; out[i].nx = -dy / l; out[i].ny = dx / l;
+      if (i) s += Math.hypot(out[i].x - out[i - 1].x, out[i].y - out[i - 1].y); out[i].s = s;
+    }
+    return out;
+  }
+  function puntoEn(C, s) {   // punto de la curva a s m del principio (interpolado)
+    let lo = 0, hi = C.length - 1; if (s <= 0) return C[0]; if (s >= C[hi].s) return C[hi];
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (C[m].s < s) lo = m; else hi = m; }
+    const a = C[lo], b = C[hi], t = (s - a.s) / ((b.s - a.s) || 1);
+    return { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), nx: lerp(a.nx, b.nx, t), ny: lerp(a.ny, b.ny, t), tx: lerp(a.tx, b.tx, t), ty: lerp(a.ty, b.ty, t), s };
+  }
+
+  // Un brillo redondo guardado (para fotóforos, destellos y halos)
+  const SPR = {};
+  function sprite(nombre, paradas) {
+    if (SPR[nombre]) return SPR[nombre];
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    for (const [o, col] of paradas) g.addColorStop(o, col); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return (SPR[nombre] = c);
+  }
+  const brillo = () => sprite('brillo', [[0, 'rgba(210,255,245,1)'], [0.18, 'rgba(120,250,225,.85)'], [0.45, 'rgba(40,200,190,.25)'], [1, 'rgba(20,160,160,0)']]);
+  const halo = () => sprite('halo', [[0, 'rgba(60,220,205,.55)'], [0.4, 'rgba(30,170,170,.18)'], [1, 'rgba(10,120,130,0)']]);
+
+  // ---- el tubo: piel y luz ------------------------------------------------------------------------------------------
+  // T = { C (curva), r(s) (radio), sem, espinas, organos: [s], venas, capa }
+  // Se pintan en un lienzo propio que cubre su caja; ppm = píxeles por metro (de capa) de ese lienzo.
+  function cajaTubo(T, margen) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const p of T.C) { const r = T.r(p.s) + margen; x0 = Math.min(x0, p.x - r); y0 = Math.min(y0, p.y - r); x1 = Math.max(x1, p.x + r); y1 = Math.max(y1, p.y + r); }
+    return { x0, y0, x1, y1 };
+  }
+  function contorno(T, k = 1) {   // polígono del tubo (lado izquierdo y vuelta por el derecho), radio × k
+    const L = [], R = [];
+    for (const p of T.C) { const r = T.r(p.s) * k; L.push([p.x + p.nx * r, p.y + p.ny * r]); R.push([p.x - p.nx * r, p.y - p.ny * r]); }
+    return L.concat(R.reverse());
+  }
+  function trazarPoli(c, poli) { c.beginPath(); poli.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); }
+
+  // La piel: colores de una carne antigua, casi mineral, vista con la luz que ella misma emite (los cantos se encienden
+  // y el centro queda en sombra, como en un contraluz); anillos en relieve, rugosidad alargada, costras y espinas.
+  function* pintarPielPasos(c, T, R, tono) {   // (por pasos: cada yield es un buen momento para seguir en otro fotograma)
+    const C = T.C, rr = R, base = tono.base, canto = tono.canto, sombra = tono.sombra;
+    // espinas (por fuera del contorno, en el lado «de arriba»)
+    if (T.espinas) {
+      c.fillStyle = tono.espina;
+      for (let s = 3 + rr() * 3; s < C[C.length - 1].s - 2; s += 2.2 + rr() * 3.5) {
+        const p = puntoEn(C, s), r = T.r(s), lado = T.espinas, l = r * (0.25 + rr() * 0.55), an = r * 0.09 + 0.15;
+        const bx = p.x + p.nx * r * lado * 0.96, by = p.y + p.ny * r * lado * 0.96, inc = (rr() - 0.3) * 0.9;
+        const dx = p.nx * lado + p.tx * inc, dy = p.ny * lado + p.ty * inc, dl = Math.hypot(dx, dy);
+        c.beginPath(); c.moveTo(bx - p.tx * an, by - p.ty * an); c.quadraticCurveTo(bx + dx / dl * l * 0.5 - p.tx * an * 0.2, by + dy / dl * l * 0.5 - p.ty * an * 0.2, bx + dx / dl * l, by + dy / dl * l);
+        c.lineTo(bx + p.tx * an, by + p.ty * an); c.closePath(); c.fill();
+      }
+    }
+    const poli = contorno(T);
+    trazarPoli(c, poli); c.fillStyle = base; c.fill();   // (fondo por si queda algún hueco entre tramos)
+    c.save(); trazarPoli(c, poli); c.clip();
+    // volumen de cilindro, tramo a tramo: un degradado de canto a canto con la luz que viene del núcleo (arriba a la
+    // derecha): brillo ancho en el lado que la mira, sombra en el otro y contraluz fino en los dos cantos (el agua
+    // iluminada por detrás). La luz cambia suave con la dirección del tubo, sin saltos.
+    const LX = 0.38, LY = -0.92, D = tono.oscuro, Lc = tono.claro, mezcla = l => `rgb(${D[0] + (Lc[0] - D[0]) * l | 0},${D[1] + (Lc[1] - D[1]) * l | 0},${D[2] + (Lc[2] - D[2]) * l | 0})`;
+    const US = [0, 0.03, 0.08, 0.16, 0.28, 0.42, 0.56, 0.7, 0.84, 0.94, 0.98, 1];
+    for (let i = 0; i < C.length - 1; i++) {
+      const a = C[i], b = C[i + 1], ra = T.r(a.s), rb = T.r(b.s), e = 0.12;
+      const f = a.nx * LX + a.ny * LY, uh = 0.5 - 0.4 * f, fuerza = 0.45 + 0.55 * Math.abs(f);
+      const x0 = a.x - a.tx * e, y0 = a.y - a.ty * e, x1 = b.x + b.tx * e, y1 = b.y + b.ty * e;
+      c.beginPath(); c.moveTo(x0 + a.nx * ra, y0 + a.ny * ra); c.lineTo(x1 + b.nx * rb, y1 + b.ny * rb); c.lineTo(x1 - b.nx * rb, y1 - b.ny * rb); c.lineTo(x0 - a.nx * ra, y0 - a.ny * ra); c.closePath();
+      const g = c.createLinearGradient(a.x + a.nx * ra, a.y + a.ny * ra, a.x - a.nx * ra, a.y - a.ny * ra);
+      for (const u of US) {
+        const brillo = Math.exp(-(((u - uh) / 0.2) ** 2)) * 0.62 * fuerza, sombraL = 1 - 0.75 * suave(Math.abs(u - uh) / 0.55);
+        const rim = 0.55 * Math.exp(-((u / 0.04) ** 2)) + 0.4 * Math.exp(-(((1 - u) / 0.04) ** 2));
+        g.addColorStop(u, mezcla(clamp(0.1 * sombraL + brillo + rim, 0, 1)));
+      }
+      c.fillStyle = g; c.fill();
+      if (i % 14 === 13) yield;
+    }
+    yield;
+    // rugosidad: vetas y poros alargados en el sentido del tubo
+    const fin = C[C.length - 1].s;
+    for (let n = Math.floor(fin * T.r(fin / 2) * 0.55); n > 0; n--) {
+      const s = rr() * fin, p = puntoEn(C, s), r = T.r(s), v = (rr() * 2 - 1) * 0.92, x = p.x + p.nx * r * v, y = p.y + p.ny * r * v;
+      const l = (0.4 + rr() * 1.6) * (1 - v * v * 0.6), w = 0.08 + rr() * 0.22, oscuro = rr() < 0.62;
+      c.strokeStyle = oscuro ? `rgba(0,6,8,${0.18 + rr() * 0.25})` : `rgba(140,200,190,${0.05 + rr() * 0.09})`; c.lineWidth = w;
+      c.beginPath(); c.moveTo(x - p.tx * l, y - p.ty * l); c.quadraticCurveTo(x + p.nx * w * 2, y + p.ny * w * 2, x + p.tx * l, y + p.ty * l); c.stroke();
+    }
+    yield;
+    // pliegues: anchos y blandos, irregulares (a veces juntos, a veces separados), cada uno con su sombra difusa y un
+    // filo claro; muchos no rodean el tubo entero (la carne se arruga a trozos)
+    const pliegue = (s, r, ini, fin2, arco, fuerza) => {
+      const p = puntoEn(C, s), q = v => [p.x + p.nx * r * v + p.tx * arco * (1 - v * v), p.y + p.ny * r * v + p.ty * arco * (1 - v * v)];
+      const path = (o) => { c.beginPath(); for (let i = 0; i <= 10; i++) { const v = lerp(ini, fin2, i / 10), [x, y] = q(v); if (i) c.lineTo(x + p.tx * o, y + p.ty * o); else c.moveTo(x + p.tx * o, y + p.ty * o); } c.stroke(); };
+      c.lineWidth = r * 0.16 * fuerza; c.strokeStyle = 'rgba(0,4,6,.16)'; path(-r * 0.06);
+      c.lineWidth = Math.max(0.08, r * 0.045 * fuerza); c.strokeStyle = 'rgba(0,4,6,.42)'; path(0);
+      c.lineWidth = Math.max(0.04, r * 0.02); c.strokeStyle = tono.anillo; path(r * 0.04);
+    };
+    for (let s = 1 + rr() * 3; s < fin; ) {
+      const r = T.r(s), junto = rr() < 0.35;
+      if (rr() < 0.8) { const ini = rr() < 0.55 ? -1.02 : -1.02 + rr() * 0.9, fin2 = rr() < 0.55 ? 1.02 : 1.02 - rr() * 0.9; pliegue(s, r, ini, Math.max(ini + 0.5, fin2), r * (0.22 + rr() * 0.25), 0.6 + rr() * 0.8); }
+      s += junto ? r * (0.12 + rr() * 0.1) : r * (0.35 + rr() * 0.55);
+    }
+    yield;
+    // corteza: crestas cortas perpendiculares al tubo (como la piel de un árbol muy viejo), luz arriba y sombra abajo
+    for (let n = Math.floor(fin * T.r(fin / 2) * 0.35); n > 0; n--) {
+      const s = rr() * fin, p = puntoEn(C, s), r = T.r(s), v = (rr() * 2 - 1) * 0.85, l = r * (0.08 + rr() * 0.2), x = p.x + p.nx * r * v, y = p.y + p.ny * r * v;
+      c.lineWidth = Math.max(0.05, r * (0.012 + rr() * 0.02));
+      c.strokeStyle = 'rgba(0,4,6,.38)'; c.beginPath(); c.moveTo(x - p.nx * l, y - p.ny * l); c.quadraticCurveTo(x + p.tx * l * 0.3, y + p.ty * l * 0.3, x + p.nx * l, y + p.ny * l); c.stroke();
+      c.strokeStyle = 'rgba(120,190,180,.07)'; c.beginPath(); c.moveTo(x - p.nx * l - p.tx * 0.08, y - p.ny * l - p.ty * 0.08); c.quadraticCurveTo(x + p.tx * l * 0.3 - p.tx * 0.08, y + p.ty * l * 0.3 - p.ty * 0.08, x + p.nx * l - p.tx * 0.08, y + p.ny * l - p.ty * 0.08); c.stroke();
+    }
+    yield;
+    // bultos: protuberancias blandas (nódulos bajo la piel), con su sombra
+    for (let n = Math.floor(fin / 9); n > 0; n--) { const s = rr() * fin, p = puntoEn(C, s), r = T.r(s), v = (rr() * 2 - 1) * 0.7, R2 = r * (0.08 + rr() * 0.12), x = p.x + p.nx * r * v, y = p.y + p.ny * r * v;
+      const g = c.createRadialGradient(x - R2 * 0.3, y - R2 * 0.3, 0, x, y, R2); g.addColorStop(0, tono.medio); g.addColorStop(0.7, tono.base); g.addColorStop(1, 'rgba(0,4,6,.5)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, R2, 0, 6.283); c.fill(); }
+    // costras de cristal apagado (de día no brillan: parecen roca) — la luz las enciende en la otra capa
+    for (const k of T.costras) { const p = puntoEn(C, k.s), r = T.r(k.s), x = p.x + p.nx * r * k.v, y = p.y + p.ny * r * k.v;
+      for (let i = 0; i < k.n; i++) { const a = rr() * 6.283, d = rr() * k.R, sz = 0.2 + rr() * 0.5; c.fillStyle = `rgba(${40 + rr() * 30 | 0},${90 + rr() * 50 | 0},${90 + rr() * 40 | 0},${0.35 + rr() * 0.3})`;
+        c.beginPath(); c.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d - sz); c.lineTo(x + Math.cos(a) * d + sz * 0.5, y + Math.sin(a) * d + sz * 0.4); c.lineTo(x + Math.cos(a) * d - sz * 0.5, y + Math.sin(a) * d + sz * 0.4); c.closePath(); c.fill(); } }
+    c.restore();
+    // los órganos: un abultamiento con pliegues en estrella y un hueco en el centro (no es un ojo: lo parece después)
+    for (const o of T.organos) { const p = puntoEn(C, o.s), r = T.r(o.s) * 0.62, x = p.x + p.nx * T.r(o.s) * o.v, y = p.y + p.ny * T.r(o.s) * o.v;
+      const g = c.createRadialGradient(x, y, r * 0.1, x, y, r * 1.15); g.addColorStop(0, '#02080a'); g.addColorStop(0.35, tono.sombra); g.addColorStop(0.75, tono.medio); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 1.15, 0, 6.283); c.fill();
+      c.strokeStyle = 'rgba(0,6,8,.6)'; c.lineWidth = r * 0.05; for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283 + rr() * 0.2; c.beginPath(); c.moveTo(x + Math.cos(a) * r * 0.32, y + Math.sin(a) * r * 0.32); c.quadraticCurveTo(x + Math.cos(a + 0.25) * r * 0.7, y + Math.sin(a + 0.25) * r * 0.7, x + Math.cos(a + 0.1) * r * 1.05, y + Math.sin(a + 0.1) * r * 1.05); c.stroke(); }
+      c.strokeStyle = tono.anillo; c.lineWidth = r * 0.04; for (const k of [0.45, 0.7, 0.95]) { c.beginPath(); c.arc(x, y, r * k, 0, 6.283); c.stroke(); } }
+  }
+
+  function pintarPiel(c, T, R, tono) { for (const _ of pintarPielPasos(c, T, R, tono)); }
+
+  // La luz: venas que corren por dentro (tres pasadas: halo ancho, cuerpo y filamento), fotóforos en fila y el cristal
+  // de las costras. Se guarda aparte y se suma (capa aditiva), con su intensidad cambiando cada fotograma.
+  function pintarLuz(c, T, R) {
+    const C = T.C, fin = C[C.length - 1].s;
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // el brillo de dentro: la carne, translúcida, se enciende alrededor de las venas (manchas blandas y grandes)
+    for (const V of T.venas) for (let i = 0; i < V.pts.length; i += 9) { const q = V.pts[i], r = T.r(q.s); spriteEn(c, halo(), q.x, q.y, r * (1.2 + R() * 1.1), 0.12 + R() * 0.1); }
+    for (const V of T.venas) {
+      for (const [an, col] of [[0.7, 'rgba(30,190,180,.07)'], [0.26, 'rgba(60,230,210,.26)'], [0.08, 'rgba(200,255,245,.8)']]) {
+        c.strokeStyle = col; c.beginPath();
+        V.pts.forEach((q, i) => { if (i) c.lineTo(q.x, q.y); else c.moveTo(q.x, q.y); });
+        c.lineWidth = Math.max(0.06, an * V.ancho); c.stroke();
+      }
+      // capilares: ramitas finas que salen de la vena y se apagan
+      c.lineWidth = Math.max(0.04, V.ancho * 0.05);
+      for (let i = 4; i < V.pts.length - 4; i += 5 + (R() * 7 | 0)) { const q = V.pts[i], p = puntoEn(C, q.s), r = T.r(q.s), lado = R() < 0.5 ? 1 : -1, l = r * (0.15 + R() * 0.35), x1 = q.x + p.nx * lado * l + p.tx * l * (R() - 0.3), y1 = q.y + p.ny * lado * l + p.ty * l * (R() - 0.3);
+        const g = c.createLinearGradient(q.x, q.y, x1, y1); g.addColorStop(0, 'rgba(120,245,225,.55)'); g.addColorStop(1, 'rgba(60,200,190,0)'); c.strokeStyle = g;
+        c.beginPath(); c.moveTo(q.x, q.y); c.quadraticCurveTo(q.x + p.tx * l * 0.4 + p.nx * lado * l * 0.3, q.y + p.ty * l * 0.4 + p.ny * lado * l * 0.3, x1, y1); c.stroke(); }
+    }
+    // fotóforos: puntos en fila a lo largo de las venas y sueltos cerca de los cantos
+    for (const f of T.fotoforos) spriteEn(c, f.grande ? halo() : brillo(), f.x, f.y, f.t * 2, f.a);
+    for (const k of T.costras) { const p = puntoEn(C, k.s), r = T.r(k.s), x = p.x + p.nx * r * k.v, y = p.y + p.ny * r * k.v;
+      spriteEn(c, halo(), x, y, k.R * 3.2, 0.5); for (let i = 0; i < k.n * 0.5; i++) spriteEn(c, brillo(), x + (R() - 0.5) * k.R * 1.6, y + (R() - 0.5) * k.R * 1.6, 0.4 + R() * 0.8, 0.6); }
+    // el canto: un filo de luz fino (su propia luz le rodea la silueta)
+    c.strokeStyle = 'rgba(80,230,210,.16)'; c.lineWidth = Math.max(0.15, fin > 0 ? T.r(fin / 2) * 0.06 : 0.2);
+    trazarPoli(c, contorno(T, 1.0)); c.stroke();
+  }
+  function spriteEn(c, img, x, y, d, a) { c.globalAlpha = a; c.drawImage(img, x - d / 2, y - d / 2, d, d); c.globalAlpha = 1; }
+
+  // Prepara las venas y fotóforos de un tubo (una vez)
+  function prepararTubo(T) {
+    const R = rng(T.sem), C = T.C, fin = C[C.length - 1].s;
+    T.venas = []; T.fotoforos = []; T.costras = T.costras || [];
+    const nv = Math.min(2, T.nVenas ?? (1 + (R() * 2 | 0)));
+    for (let k = 0; k < nv; k++) {
+      const v0 = (R() * 2 - 1) * 0.55, fr = 0.03 + R() * 0.05, am = 0.18 + R() * 0.2, ph = R() * 6.28, pts = [];
+      const s0 = R() * fin * 0.15, s1 = fin - R() * fin * 0.15;
+      for (let s = s0; s <= s1; s += 0.7) { const p = puntoEn(C, s), r = T.r(s), v = clamp(v0 + am * Math.sin(s * fr * 6.283 / 6 + ph) + 0.05 * Math.sin(s * 0.21 + ph * 2), -0.8, 0.8); pts.push({ x: p.x + p.nx * r * v, y: p.y + p.ny * r * v, s, v }); }
+      const V = { pts, ancho: T.r(fin / 2) * 0.12, L: pts.length ? pts[pts.length - 1].s - pts[0].s : 0 };
+      T.venas.push(V);
+      for (let s = s0 + R() * 5; s < s1; s += 3.5 + R() * 7) { const q = pts[Math.min(pts.length - 1, Math.round((s - s0) / 0.7))]; if (q) T.fotoforos.push({ x: q.x, y: q.y, t: 0.5 + R() * 0.9, a: 0.55 + R() * 0.4 }); }
+    }
+    for (let n = Math.floor(fin / 6); n > 0; n--) { const s = R() * fin, p = puntoEn(C, s), r = T.r(s), lado = R() < 0.5 ? 1 : -1, v = lado * (0.72 + R() * 0.2); T.fotoforos.push({ x: p.x + p.nx * r * v, y: p.y + p.ny * r * v, t: 0.4 + R() * 0.6, a: 0.5 + R() * 0.4 }); }
+    T.R = R;
+  }
+
+  // Pinta el tubo (y sus ramas) en dos lienzos guardados a ppm píxeles por metro
+  // Pinta una estructura en sus dos lienzos. Va por pasos (un tubo cada vez) para que el juego pueda repartirlo en
+  // varios fotogramas sin tirones: cada «yield» es un buen momento para parar y seguir en el siguiente.
+  function* hornearPasos(E, ppmPiel, ppmLuz, tono) {
+    const margen = 3;
+    let b = E.extra ? { ...E.extra } : cajaTubo(E.tubos[0], margen);
+    for (const T of E.tubos) { const q = cajaTubo(T, margen); b = { x0: Math.min(b.x0, q.x0), y0: Math.min(b.y0, q.y0), x1: Math.max(b.x1, q.x1), y1: Math.max(b.y1, q.y1) }; }
+    E.caja = b;
+    const mk = ppm => { const c = document.createElement('canvas'); c.width = Math.max(2, Math.ceil((b.x1 - b.x0) * ppm)); c.height = Math.max(2, Math.ceil((b.y1 - b.y0) * ppm)); const x = c.getContext('2d'); x.setTransform(ppm, 0, 0, ppm, -b.x0 * ppm, -b.y0 * ppm); return [c, x]; };
+    const [cp, xp] = mk(ppmPiel), [cl, xl] = mk(ppmLuz);
+    for (const T of E.tubos) { prepararTubo(T); }
+    for (const T of E.tubos) { yield* pintarPielPasos(xp, T, rng(T.sem + 7), tono); yield; }
+    if (E.dibujoPiel) { E.dibujoPiel(xp, tono); yield; }
+    for (const T of E.tubos) { pintarLuz(xl, T, rng(T.sem + 9)); yield; }
+    if (E.dibujoLuz) E.dibujoLuz(xl);
+    E.piel = cp; E.luz = cl;
+    // las venas, en coordenadas de capa, para los destellos que las recorren
+    E.venas = E.tubos.flatMap(T => (T.venas || []).filter(V => V.pts.length > 8));
+  }
+  function hornear(E, ppmPiel, ppmLuz, tono) { for (const _ of hornearPasos(E, ppmPiel, ppmLuz, tono)); }
+
+  // ---- las estructuras ---------------------------------------------------------------------------------------------
+  // Un tubo con radio que cambia despacio y se afila en las puntas que acaban dentro de la pantalla
+  function tubo(sem, ctrl, r0, r1, o = {}) {
+    const C = curva(ctrl), fin = C[C.length - 1].s, R = rng(sem + 3), ph = R() * 6.28;
+    const r = s => { const u = s / fin, base = lerp(r0, r1, u), ond = 1 + 0.07 * Math.sin(s * 0.11 + ph) + 0.04 * Math.sin(s * 0.37 + ph * 2);
+      const af = (o.afilaIni ? suave(s / (r0 * 2.5)) * 0.85 + 0.15 : 1) * (o.afilaFin ? suave((fin - s) / (r1 * 4 + 2)) * 0.9 + 0.1 : 1); return Math.max(0.15, base * ond * af); };
+    const T = { C, r, sem, espinas: o.espinas || 0, organos: (o.organos || []).map(q => ({ ...q, s: q.s < 1 ? q.s * fin : q.s })), nVenas: o.venas, costras: [] };
+    for (let n = o.costras ?? Math.floor(fin / 22); n > 0; n--) T.costras.push({ s: R() * fin, v: (R() * 2 - 1) * 0.6, R: 0.8 + R() * 1.6, n: 6 + (R() * 10 | 0) });
+    return T;
+  }
+  // Una columna con costillas: el eje y, a un lado, costillas que salen, se curvan y se afilan
+  function columna(sem, ctrl, r, lado, n) {
+    const eje = tubo(sem, ctrl, r, r * 0.9, { espinas: -lado, venas: 2 }), C = eje.C, fin = C[C.length - 1].s, R = rng(sem + 11), tubos = [];
+    for (let i = 0; i < n; i++) {
+      const s = fin * (0.08 + 0.84 * i / (n - 1)) + (R() - 0.5) * 3, p = puntoEn(C, s), L = 16 + R() * 14, curv = 0.35 + R() * 0.3;
+      const a = [p.x, p.y], b = [p.x + p.nx * lado * L * 0.45 + p.tx * L * 0.12, p.y + p.ny * lado * L * 0.45 + p.ty * L * 0.12];
+      const c = [p.x + p.nx * lado * L * 0.85 + p.tx * L * curv, p.y + p.ny * lado * L * 0.85 + p.ty * L * curv], d = [p.x + p.nx * lado * L * 1.05 + p.tx * L * curv * 1.9, p.y + p.ny * lado * L * 1.05 + p.ty * L * curv * 1.9];
+      tubos.push(tubo(sem + 100 + i, [a, b, c, d], r * 0.42, r * 0.08, { afilaFin: true, venas: 1, costras: 0 }));
+    }
+    tubos.push(eje);
+    return tubos;
+  }
+  // Raíces: un tubo que se abre en ramas que se afilan
+  function raiz(sem, ctrl, r) {
+    const T = tubo(sem, ctrl, r, r * 0.55, { afilaFin: true, venas: 2 }), C = T.C, fin = C[C.length - 1].s, R = rng(sem + 21), out = [T];
+    for (let i = 0; i < 4; i++) {
+      const s = fin * (0.3 + R() * 0.55), p = puntoEn(C, s), lado = R() < 0.5 ? 1 : -1, L = 10 + R() * 16;
+      out.unshift(tubo(sem + 200 + i, [[p.x, p.y], [p.x + p.nx * lado * L * 0.4 + p.tx * L * 0.5, p.y + p.ny * lado * L * 0.4 + p.ty * L * 0.5], [p.x + p.nx * lado * L * 0.7 + p.tx * L * 1.1, p.y + p.ny * lado * L * 0.7 + p.ty * L * 1.1]], T.r(s) * 0.55, 0.3, { afilaFin: true, venas: 1, costras: 0 }));
+    }
+    return out;
+  }
+
+  // El núcleo: una abertura viva en la carne. Un labio grueso e irregular (un aro visto de lado), un túnel que se hunde
+  // hacia un punto de fuga (anillos que se estrechan, cada vez más bañados por la luz del fondo), fibras que se retuercen
+  // en espiral hacia dentro por encima, y una luz intensa al fondo que se escapa por las rendijas. Nada perfecto: cada
+  // contorno lleva su ruido. Se pinta una vez (con más resolución que el resto de la capa lejana).
+  function nucleo(E, cx, cy, R0) {
+    const M = R0 * 2.3; E.extra = { x0: cx - M, y0: cy - M, x1: cx + M, y1: cy + M };
+    E.nucleo = { x: cx, y: cy, R: R0 };
+    const R = rng(77), INC = -0.32, AS = 0.74;                      // inclinación y achatado de la boca (la vemos de lado)
+    const ruido = (sem) => { const f = [R() * 6, R() * 6, R() * 6, R() * 6]; return a => 0.06 * Math.sin(3 * a + f[0]) + 0.035 * Math.sin(5 * a + f[1]) + 0.02 * Math.sin(9 * a + f[2]) + 0.012 * Math.sin(17 * a + f[3]); };
+    const rot = (x, y) => [cx + x * Math.cos(INC) - y * Math.sin(INC), cy + x * Math.sin(INC) + y * Math.cos(INC)];
+    // el túnel: n anillos hacia un punto de fuga desplazado (la boca mira un poco hacia ti y a la derecha)
+    const VP = [R0 * 0.22, -R0 * 0.08], anillos = [];
+    { const [fx, fy] = rot(VP[0], VP[1]); E.nucleo.fx = fx; E.nucleo.fy = fy; }   // el punto de luz del fondo (para el destello en tiempo real)
+    for (let i = 0; i < 11; i++) { const t = i / 10, k = Math.pow(0.8, i), n = ruido(); anillos.push({ k, c: [VP[0] * (1 - k), VP[1] * (1 - k)], n, luz: Math.pow(t, 1.6) }); }
+    const contornoAn = (A, extra = 1) => { const pts = []; for (let i = 0; i <= 72; i++) { const a = i / 72 * 6.283, rr = R0 * A.k * (1 + A.n(a)) * extra; pts.push(rot(A.c[0] + Math.cos(a) * rr, A.c[1] + Math.sin(a) * rr * AS)); } return pts; };
+    const poli = (c, pts) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); };
+    // pliegues: lenguas de carne anchas en la raíz (el labio) que se retuercen en espiral hacia el fondo y se afilan;
+    // entre una y otra quedan rendijas por las que se ve el túnel (y sale la luz). Polígonos rellenos, no trazos.
+    const NP = 15, DA = 6.283 / NP, pliegues = [];
+    for (let i = 0; i < NP; i++) { const a0 = i * DA + (R() - 0.5) * DA * 0.5, giro = 0.6 + R() * 0.9, hasta = 0.2 + R() * 0.32, ancho = DA * (0.34 + R() * 0.2), izq = [], der = [], eje = [], f1 = R() * 6, f2 = R() * 6;
+      for (let q = 0; q <= 24; q++) { const u = q / 24, k = lerp(1.04, hasta, Math.pow(u, 0.85)), a = a0 + giro * Math.pow(u, 1.15),
+          hw = ancho * Math.pow(1 - u, 0.7) * (1 + 0.18 * Math.sin(u * 11 + f1)) + 0.012, sesgo = 0.12 * Math.sin(u * 6 + f2) * ancho * (1 - u),
+          c2 = [VP[0] * (1 - k), VP[1] * (1 - k)], rr = R0 * k * (1 + 0.03 * Math.sin(u * 7 + i * 2.1)), P = b => rot(c2[0] + Math.cos(b) * rr, c2[1] + Math.sin(b) * rr * AS);
+        izq.push(P(a - hw + sesgo)); der.push(P(a + hw * (0.85 + 0.15 * Math.sin(u * 5 + f1)) + sesgo)); eje.push(P(a + sesgo)); }
+      pliegues.push({ pts: izq.concat(der.reverse()), izq, eje }); }
+    const linea = (c, pts) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); };
+    // el labio: un aro grueso de carne. Su volumen se pinta como un toro: contornos concéntricos de fuera a dentro,
+    // cada uno con el tono de su cara (la de fuera en sombra, la de arriba con la luz del agua, el filo de dentro con la del núcleo)
+    const labio = ruido(), labioR = a => R0 * (1.1 + labio(a) * 1.3), GR = R0 * 0.3;
+    const contornoR = f => { const pts = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * 6.283, rr = f(a); pts.push(rot(Math.cos(a) * rr, Math.sin(a) * rr * AS)); } return pts; };
+    E.dibujoPiel = (c, tono) => {
+      const D = tono.oscuro, Lc = tono.claro, mez = l => `rgb(${D[0] + (Lc[0] - D[0]) * l | 0},${D[1] + (Lc[1] - D[1]) * l | 0},${D[2] + (Lc[2] - D[2]) * l | 0})`;
+      const [fx, fy] = rot(VP[0], VP[1]);
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      // la carne de alrededor (se funde con la niebla)
+      const g0 = c.createRadialGradient(cx, cy, R0 * 0.9, cx, cy, M); g0.addColorStop(0, mez(0.13)); g0.addColorStop(0.5, mez(0.06)); g0.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g0; c.beginPath(); c.ellipse(cx, cy, M, M * 0.8, INC, 0, 6.283); c.fill();
+      // el túnel, de fuera a dentro: cada anillo un poco más claro (le llega más luz del fondo), con la sombra del siguiente y su canto
+      for (let i = 0; i < anillos.length; i++) { const A = anillos[i], pts = contornoAn(A);
+        poli(c, pts); c.fillStyle = mez(0.1 + A.luz * 0.6); c.fill();
+        const B = anillos[i + 1]; if (B) { c.save(); poli(c, pts); c.clip(); c.strokeStyle = 'rgba(0,4,6,.5)'; c.lineWidth = R0 * A.k * 0.16; poli(c, contornoAn(B, 1.1)); c.stroke(); c.restore(); }
+        c.globalAlpha = 1 - A.luz * 0.7; c.strokeStyle = mez(0.22 + A.luz * 0.6); c.lineWidth = R0 * A.k * 0.022; poli(c, pts); c.stroke(); c.globalAlpha = 1; }
+      // pliegues: sombra debajo (separa el pliegue del túnel), cuerpo con la luz que llega del fondo, y el canto que mira al núcleo encendido
+      const luzF = (a0, a1, a2, a3) => { const g = c.createRadialGradient(fx, fy, 0, fx, fy, R0 * 1.15); g.addColorStop(0, mez(a0)); g.addColorStop(0.3, mez(a1)); g.addColorStop(0.65, mez(a2)); g.addColorStop(1, mez(a3)); return g; };
+      const cuerpo = luzF(0.5, 0.2, 0.08, 0.05), canto = luzF(1, 0.72, 0.36, 0.15), lomo = luzF(0.85, 0.55, 0.26, 0.12);
+      for (const F of pliegues) { c.save(); c.translate(R0 * 0.025, R0 * 0.04); poli(c, F.pts); c.fillStyle = 'rgba(0,4,6,.55)'; c.fill(); c.restore(); }
+      for (const F of pliegues) {
+        poli(c, F.pts); c.fillStyle = cuerpo; c.fill();
+        c.save(); poli(c, F.pts); c.clip();   // el lomo: una franja más clara a lo largo (le da redondez)
+        c.strokeStyle = lomo; c.globalAlpha = 0.5; c.lineWidth = R0 * 0.1; linea(c, F.eje); c.stroke(); c.globalAlpha = 1; c.restore();
+        c.strokeStyle = canto; c.lineWidth = R0 * 0.018; linea(c, F.izq); c.stroke(); }
+      // el labio, encima de las raíces de los pliegues
+      const J = 26, ext = a => labioR(a) + GR, intr = a => labioR(a) - GR * 0.75;
+      for (let j = 0; j <= J; j++) { const v = j / J, f = a => lerp(ext(a), intr(a), v);
+        // el perfil del labio, de fuera a dentro: sube en sombra, un brillo estrecho en la cresta (luz del agua), baja y se
+        // enrosca hacia la boca (sombra honda) y el filo último, encendido por el núcleo
+        const cresta = Math.exp(-Math.pow((v - 0.4) / 0.22, 2)), brillo2 = Math.exp(-Math.pow((v - 0.36) / 0.07, 2)), hondo = Math.exp(-Math.pow((v - 0.8) / 0.08, 2)), filo = Math.pow(Math.max(0, (v - 0.86) / 0.14), 2);
+        const l = Math.max(0.02, 0.025 + 0.3 * cresta + 0.16 * brillo2 - 0.12 * hondo + 0.6 * filo), g = c.createLinearGradient(cx, cy - R0 * 1.4, cx, cy + R0 * 1.4);
+        g.addColorStop(0, mez(Math.min(1, l * 1.5))); g.addColorStop(0.5, mez(l)); g.addColorStop(1, mez(l * 0.5));
+        c.globalAlpha = Math.min(1, v * 9 + 0.25);   // el borde de fuera se funde con la carne
+        c.strokeStyle = g; c.lineWidth = (GR * 1.75 / J) * 1.8; poli(c, contornoR(f)); c.stroke(); }
+      c.globalAlpha = 1;
+      // pliegues finos del labio: arrugas cortas y curvas que se meten hacia la boca, muy suaves
+      for (let i = 0; i < 30; i++) { const a = R() * 6.283, d = (R() - 0.5) * 0.08, v0 = 0.15 + R() * 0.4, v1 = v0 + 0.2 + R() * 0.3, r1 = lerp(ext(a), intr(a), v0), r2 = lerp(ext(a), intr(a), Math.min(0.95, v1)), m = lerp(r1, r2, 0.5);
+        const P1 = rot(Math.cos(a) * r1, Math.sin(a) * r1 * AS), Pm = rot(Math.cos(a + d) * m, Math.sin(a + d) * m * AS), P2 = rot(Math.cos(a + d * 1.6) * r2, Math.sin(a + d * 1.6) * r2 * AS);
+        c.strokeStyle = 'rgba(0,4,6,.22)'; c.lineWidth = R0 * (0.01 + R() * 0.012); c.beginPath(); c.moveTo(P1[0], P1[1]); c.quadraticCurveTo(Pm[0], Pm[1], P2[0], P2[1]); c.stroke();
+        c.strokeStyle = mez(0.3); c.globalAlpha = 0.35; c.lineWidth *= 0.45; c.beginPath(); c.moveTo(P1[0] - R0 * 0.012, P1[1] - R0 * 0.012); c.quadraticCurveTo(Pm[0] - R0 * 0.012, Pm[1] - R0 * 0.012, P2[0] - R0 * 0.012, P2[1] - R0 * 0.012); c.stroke(); c.globalAlpha = 1; }
+    };
+    E.dibujoLuz = c => {
+      const [fx, fy] = rot(VP[0], VP[1]);
+      // un resplandor suave alrededor de la boca (la luz que sale al agua)
+      const g1 = c.createRadialGradient(fx, fy, R0 * 0.5, fx, fy, M * 0.95); g1.addColorStop(0, 'rgba(60,200,190,.08)'); g1.addColorStop(1, 'rgba(20,120,120,0)');
+      c.fillStyle = g1; c.fillRect(cx - M, cy - M, M * 2, M * 2);
+      // dentro de la boca: el punto blanco del fondo y el halo cian que llena el túnel
+      const g = c.createRadialGradient(fx, fy, 0, fx, fy, R0 * 1.05);
+      g.addColorStop(0, 'rgba(240,255,252,1)'); g.addColorStop(0.06, 'rgba(200,255,245,.95)'); g.addColorStop(0.2, 'rgba(100,240,220,.6)'); g.addColorStop(0.5, 'rgba(30,170,165,.22)'); g.addColorStop(1, 'rgba(10,110,115,0)');
+      c.save(); poli(c, contornoR(a => labioR(a) - GR * 0.6)); c.clip();
+      c.fillStyle = g; c.fillRect(cx - M, cy - M, M * 2, M * 2);
+      for (let i = 2; i < anillos.length; i++) { const A = anillos[i]; c.strokeStyle = `rgba(150,250,230,${0.08 + A.luz * 0.2})`; c.lineWidth = R0 * A.k * 0.028; poli(c, contornoAn(A)); c.stroke(); }
+      // los pliegues tapan la luz: solo queda en las rendijas
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000';
+      for (const F of pliegues) { poli(c, F.pts); c.fill(); }
+      c.globalCompositeOperation = 'source-over';
+      // y el canto de cada pliegue, encendido por la luz que pasa a su lado (más fuerte cerca del fondo)
+      const gc = c.createRadialGradient(fx, fy, 0, fx, fy, R0); gc.addColorStop(0, 'rgba(190,255,240,.55)'); gc.addColorStop(0.35, 'rgba(110,240,220,.2)'); gc.addColorStop(1, 'rgba(60,200,190,0)');
+      c.strokeStyle = gc; c.lineCap = 'round'; c.lineWidth = R0 * 0.012; for (const F of pliegues) { linea(c, F.izq); c.stroke(); }
+      c.restore();
+      // motas en suspensión dentro de la luz
+      for (let i = 0; i < 36; i++) { const a = R() * 6.283, d = R0 * Math.sqrt(R()) * 0.85; spriteEn(c, brillo(), fx + Math.cos(a) * d * 1.2, fy + Math.sin(a) * d * 0.8, R0 * (0.015 + R() * 0.025), 0.35 + R() * 0.4); }
+    };
+  }
+
+  // ---- la escena ---------------------------------------------------------------------------------------------------
+  // Tonos por capa: lejos, la niebla se come el contraste (casi color de agua); delante, casi negro con el canto vivo.
+  const TONOS = {
+    lejos: { oscuro: [6, 19, 23], claro: [44, 104, 104], base: '#071a1f', medio: '#0b242a', sombra: '#051318', canto: '#143c3f', luz: 'rgba(90,190,180,.10)', anillo: 'rgba(110,200,190,.14)', espina: '#0a1f24' },
+    medio: { oscuro: [3, 9, 11], claro: [62, 142, 136], base: '#081619', medio: '#0f2629', sombra: '#030b0d', canto: '#1d5352', luz: 'rgba(130,230,215,.16)', anillo: 'rgba(140,220,205,.22)', espina: '#081619' },
+    cerca: { oscuro: [1, 3, 4], claro: [34, 92, 90], base: '#03090b', medio: '#071417', sombra: '#010406', canto: '#1b4a4a', luz: 'rgba(130,230,215,.12)', anillo: 'rgba(120,200,190,.16)', espina: '#020709' }
+  };
+  const CAPAS = { lejos: { p: 0.22, q: 0.28, ql: 0.2 }, medio: { p: 0.5, q: 0.66, ql: 0.3 }, cerca: { p: 1.35, q: 0.55, ql: 0.35 } };
+
+  function crearEscena(sem) {
+    const E = [];   // cada una: { capa, tubos, deriva, ... }
+    const add = (capa, tubos, o = {}) => { const S = { capa, tubos, sem: sem + E.length * 31, deriva: o.deriva ?? 2.5, ...o }; E.push(S); return S; };
+    // CAPA LEJANA: arcos colosales en la niebla y el núcleo
+    add('lejos', [tubo(sem + 1, [[-95, 15], [-50, -45], [10, -62], [70, -40], [110, 10]], 20, 24, { venas: 2, costras: 4 })], { deriva: 1.2 });
+    const nuc = add('lejos', [], { deriva: 0.8, q: 0.75, ql: 0.6 });
+    nucleo(nuc, -14, -16, 12);
+    add('lejos', [tubo(sem + 2, [[-110, 70], [-40, 40], [20, 62], [90, 95]], 16, 22, { venas: 2 })], { deriva: 1.5 });
+    add('lejos', [tubo(sem + 3, [[-48, -120], [-35, -40], [-52, 30], [-38, 120]], 13, 16, { venas: 1 })], { deriva: 1.0 });
+    // CAPA MEDIA: las estructuras principales
+    add('medio', [tubo(sem + 10, [[-90, -30], [-42, -60], [5, -38], [34, 2], [36, 50], [22, 110]], 8.5, 11, { espinas: 1, organos: [{ s: 0.55, v: 0.1 }], venas: 2 })], { deriva: 3, sensorial: true });
+    add('medio', columna(sem + 20, [[-85, 46], [-35, 34], [15, 36], [60, 24], [100, 12]], 5.5, -1, 9), { deriva: 2.5 });
+    add('medio', raiz(sem + 30, [[-62, -120], [-40, -78], [-22, -58], [-2, -64]], 6), { deriva: 2 });
+    add('medio', [tubo(sem + 40, [[-95, 160], [-45, 118], [5, 128], [55, 165], [95, 150]], 10, 9, { espinas: -1, organos: [{ s: 95, v: -0.2 }], venas: 2 })], { deriva: 3, sensorial: true });
+    add('medio', [tubo(sem + 50, [[70, -30], [44, -14], [40, 8], [62, 30]], 7, 8, { espinas: 1, venas: 2 })], { deriva: 2.2 });
+    // CAPA CERCANA: fragmentos que cruzan un borde de la pantalla, por delante del submarino
+    add('cerca', [tubo(sem + 60, [[-46, -70], [-33, -25], [-36, 15], [-52, 60]], 7.5, 9, { espinas: 1, venas: 1, costras: 2 })], { deriva: 1.5 });
+    add('cerca', [tubo(sem + 61, [[62, 30], [38, 52], [40, 80], [62, 110]], 8, 9.5, { espinas: -1, venas: 1, costras: 2 })], { deriva: 1.5 });
+    add('cerca', [tubo(sem + 62, [[55, -150], [36, -118], [44, -80], [70, -60]], 7, 8, { espinas: 1, venas: 1, costras: 2 })], { deriva: 1.5 });
+    add('cerca', [tubo(sem + 63, [[-62, 120], [-38, 150], [-45, 190]], 8, 8, { espinas: -1, venas: 1, costras: 1 })], { deriva: 1.5 });
+    return E;
+  }
+
+  // Una estructura, por pasos (el juego avanza uno o varios en cada fotograma); al acabar, sus destellos de las venas
+  function* hornearEstructura(S, ppmBase) {
+    const C = CAPAS[S.capa];
+    yield* hornearPasos(S, ppmBase * (S.q ?? C.q), ppmBase * (S.ql ?? C.ql), TONOS[S.capa]);
+    S.R = rng(S.sem); S.ph = S.R() * 6.28;
+    S.pulsos = S.venas.map(V => ({ V, u: S.R(), v: 0.5 + S.R() * 0.7 }));
+  }
+  function hornearEscena(Es, ppmBase) { for (const S of Es) for (const _ of hornearEstructura(S, ppmBase)); }
+
+  return { crearEscena, hornearEscena, hornearEstructura, CAPAS, sprite, brillo, halo, puntoEn, clamp, lerp, suave, rng };
+})();
+
+// =====================================================================================================================
+// v346 · El Guardián, en escena. Sus estructuras (ARTE_ABISMO) rodean el combate y siguen en Cocito, con la
+// progresión de la muestra: Presencia (te acercas) → Descubrimiento (llega) → Revelación (empieza a llamarte) →
+// Reconocimiento (ya le has contestado: sus órganos te siguen) → Confrontación (alarma alta, fase 2 o carga). Al
+// calmarse se retira: se hunde y se apaga a medias, pero no desaparece; en Cocito queda arriba, en la bóveda, y el
+// suelo (Perséfone, el cristal, las escamas) queda libre.
+// El dibujo va en tres pasos: (A) detrás de todo, justo tras el agua: lo lejano y lo medio (las paredes lo tapan);
+// (B) tras el submarino: lo cercano, por delante; (C) en la capa de oscuridad: la luz del núcleo (y cada latido) la
+// aclara, así su cuerpo se ve bañado por su propia luz.
+// Rendimiento: cada estructura se pinta UNA vez (una por fotograma, mientras te acercas) y por fotograma solo se
+// estampa; al irte, se libera la memoria.
+// =====================================================================================================================
+const ESC_ABISMO = { S: null, cola: null, k: 0, ancla: null, latidos: [], reloj: 0, estado: null, retT: 0, flashAnt: 0, tLibre: 0, fl: 0, nuc: null, nX: 0, nY: 0,
+  niv: { lejos: 0, medio: 0, cerca: 0, luz: 0, organo: 0, nucleo: 0, hundir: 0, cocito: 0 } };
+// Lo que se ve de cada capa (y de su luz, sus órganos y su núcleo) en cada momento del encuentro
+const OBJ_ESC_ABISMO = {
+  presencia:      { lejos: 0.42, medio: 0,    cerca: 0,    luz: 0.08, organo: 0,   nucleo: 0.25 },
+  descubrimiento: { lejos: 0.4,  medio: 0.55, cerca: 0.75, luz: 0.05, organo: 0,   nucleo: 0.3 },
+  revelacion:     { lejos: 0.5,  medio: 0.75, cerca: 0.85, luz: 0.55, organo: 0.1, nucleo: 0.6 },
+  reconocimiento: { lejos: 0.5,  medio: 0.75, cerca: 0.85, luz: 0.6,  organo: 1,   nucleo: 0.8 },
+  confrontacion:  { lejos: 0.55, medio: 0.8,  cerca: 0.9,  luz: 0.65, organo: 1,   nucleo: 0.9 },
+  retirada:       { lejos: 0.3,  medio: 0.35, cerca: 0.3,  luz: 0.12, organo: 0,   nucleo: 0.2 },
+  cocito:         { lejos: 0.45, medio: 0.55, cerca: 0,    luz: 0.5,  organo: 0.4, nucleo: 0.6 }
+};
+// En qué momento del encuentro estamos (null: aquí no hay Guardián)
+function estadoEscenaAbismo(I) {
+  const s = I.sub, j = I.jefe && I.jefe.J.tipo === 'abismo' ? I.jefe : null;
+  if (j) switch (j.estado) {
+    case 'llega': return j.t > 5 ? 'presencia' : 'descubrimiento';
+    case 'espera': return 'presencia';
+    case 'aviso': case 'carga': return 'confrontacion';
+    case 'calma': case 'posa': case 'cede': case 'derrumbe': return 'retirada';
+    case 'cocito': return 'cocito';
+    default: return j.fase2 || j.alarma > 0.55 ? 'confrontacion' : (j.aciertos + j.errores) > 0 ? 'reconocimiento' : 'revelacion';
+  }
+  if (G.cocito) return s.y > BAL.fondo + 10 ? 'cocito' : null;
+  return s.y > BAL.jefes.abismo.desde - 220 ? 'presencia' : null;
+}
+function prepararEscenaAbismo(k) {
+  const X = ESC_ABISMO;
+  X.S = ARTE_ABISMO.crearEscena(4242); X.cola = X.S.slice(); X.paso = null; X.k = k; X.nuc = X.S.find(S => S.nucleo) || null; X.lienzoListo = false;
+}
+// Se pinta por pasos (un tubo cada vez) y con un presupuesto de tiempo por fotograma: pintarlo todo de golpe, o
+// una estructura entera, daría tirones en el móvil
+function hornearPiezaAbismo() {
+  const X = ESC_ABISMO, A = ARTE_ABISMO, t0 = performance.now();
+  do {
+    if (!X.paso) X.paso = { S: X.cola[0], it: A.hornearEstructura(X.cola[0], X.k) };
+    if (X.paso.it.next().done) {
+      const S = X.paso.S; X.cola.shift(); X.paso = null;
+      S.organosPos = S.tubos.flatMap(T => T.organos.map(o => { const p = A.puntoEn(T.C, o.s), r = T.r(o.s); return { x: p.x + p.nx * r * o.v, y: p.y + p.ny * r * o.v, r: r * 0.62, ox: 0, oy: 0 }; }));
+      S.listo = true;
+    }
+  } while (X.cola.length && performance.now() - t0 < 4);
+}
+function liberarEscenaAbismo() {
+  const X = ESC_ABISMO; X.S = X.cola = X.nuc = X.ancla = X.paso = null; X.latidos = []; X.estado = null; X.flashAnt = 0; X.lienzoListo = false;
+  if (typeof LIENZO_ESC_ABISMO !== 'undefined' && LIENZO_ESC_ABISMO) { LIENZO_ESC_ABISMO.width = LIENZO_ESC_ABISMO.height = 0; LIENZO_ESC_ABISMO = null; }
+  for (const q in X.niv) X.niv[q] = 0;
+}
+// Un latido: una ola de luz que sale del núcleo y llega antes a lo que tiene cerca
+function latidoEscenaAbismo(f) { const X = ESC_ABISMO; X.latidos.push({ t: X.reloj, f }); if (X.latidos.length > 6) X.latidos.shift(); }
+function olaEscenaAbismo(dist) {
+  const X = ESC_ABISMO; let f = 0;
+  for (const L of X.latidos) { const tau = X.reloj - L.t - dist / 70; if (tau < 0 || tau > 4) continue; f += L.f * (1 - Math.exp(-tau * 14)) * Math.exp(-tau * 1.5); }
+  return f;
+}
+// Se mueve una de sus estructuras (antes, las «pasadas»): roce, el agua que aparta y una sacudida
+function deslizarAbismo() {
+  const X = ESC_ABISMO, I = inm; if (!X.S || !I) return false;
+  const M = X.S.filter(S => S.listo && !S.slide && !S.nucleo && (S.capa === 'medio' || S.capa === 'lejos')); if (!M.length) return false;
+  const S = M[(Math.random() * M.length) | 0], b = S.base || 0, sg = Math.abs(b) > 6 ? -Math.sign(b) : (Math.random() < 0.5 ? -1 : 1), medio = S.capa === 'medio';
+  S.slide = { t: 0, d: sg * (5 + Math.random() * 4) };   // vuelve hacia su sitio si ya se ha ido lejos
+  Sonido.roce(7, sg, medio ? 0.6 : 0.4);
+  I.sacudida = Math.max(I.sacudida, medio ? 0.2 : 0.1); I.sub.vx += sg * (medio ? 1.2 : 0.5);
+  return true;
+}
+function actualizarEscenaAbismo(dt) {
+  const I = inm, X = ESC_ABISMO; if (!I || modo !== 'inmersion') return;
+  if (!G.cocito && I.sub.y > BAL.jefes.abismo.desde - 700) Sonido.cargarEfectos();   // v347: los sonidos del final, antes de hacer falta
+  const est = estadoEscenaAbismo(I), n = X.niv;
+  if (est === 'presencia' && !I.jefe && !I.inquietanteSonado && Sonido.efecto('inquietante', 0.85, 'amb')) { I.inquietanteSonado = true; Sonido.apartarMusica(14); }   // v347: algo enorme, ahí abajo
+  if (!est) {   // ya no estás donde está él: se apaga y, al rato, se libera la memoria
+    if (!X.S) return;
+    X.reloj += dt; for (const q in n) n[q] = lerp(n[q], 0, Math.min(1, dt * 0.9));
+    if ((X.tLibre += dt) > 8) liberarEscenaAbismo();
+    return;
+  }
+  X.tLibre = 0;
+  const k = cam.esc * dpr;
+  if (!X.S || (!X.cola.length && Math.abs(X.k - k) / k > 0.3)) prepararEscenaAbismo(k);   // (otra escala de pantalla: se vuelve a pintar)
+  if (X.cola.length) hornearPiezaAbismo();
+  if (!X.ancla) X.ancla = { x: cam.x, y: cam.y };
+  X.reloj += dt;
+  if (est !== X.estado) {
+    if (est === 'retirada') X.retT = 0;
+    if (est === 'revelacion' && (X.estado === 'presencia' || X.estado === 'descubrimiento')) latidoEscenaAbismo(1.6);   // la primera vez que late se entiende que todo es él
+    X.estado = est;
+  }
+  const o = OBJ_ESC_ABISMO[est];
+  for (const q in o) n[q] = lerp(n[q], o[q], Math.min(1, dt * 0.9));
+  n.cocito = lerp(n.cocito, est === 'cocito' ? 1 : 0, Math.min(1, dt * 2));
+  if (est === 'retirada') { X.retT += dt; n.hundir = Math.min(4, X.retT * 0.6); } else n.hundir = lerp(n.hundir, 0, Math.min(1, dt * 0.5));   // se hunde, pero no se va
+  // La escena te acompaña despacio: al moverte se nota el parallax y, al pararte, vuelve a rodearte
+  const a = X.ancla, fa = Math.min(1, dt * 0.2);
+  a.x += (cam.x - a.x) * fa; a.y += (cam.y - a.y) * fa;
+  a.x = clamp(a.x, cam.x - 60, cam.x + 60); a.y = clamp(a.y, cam.y - 60, cam.y + 60);
+  // Cada destello del cristal (latido, pulso de su llamada, respuesta, calma, latido de Cocito) sale del núcleo
+  const fc = I.flashCristal || 0;
+  if (fc > X.flashAnt + 0.25) latidoEscenaAbismo(clamp(fc, 0.4, 1.6));
+  X.flashAnt = fc;
+  for (const S of X.S) if (S.slide) { S.slide.t += dt; if (S.slide.t > 7) { S.base = (S.base || 0) + S.slide.d; S.slide = null; } }
+  // los destellos que corren por las venas, más deprisa cuanto más inquieto
+  const j = I.jefe && I.jefe.J.tipo === 'abismo' ? I.jefe : null, vel = 6 + 22 * (j ? j.alarma || 0 : 0.1);
+  for (const S of X.S) if (S.listo) for (const P of S.pulsos) { P.u += P.v * vel * dt / Math.max(20, P.V.L); if (P.u > 1) P.u -= 1; }
+  X.fl = olaEscenaAbismo(0);
+}
+// De metros de su capa a píxeles de pantalla. ox, oy: el centro de la vista
+function vistaEscAbismo(S, ox, oy, E) {
+  const X = ESC_ABISMO, n = X.niv, p = ARTE_ABISMO.CAPAS[S.capa].p, r = X.reloj;
+  let dx = S.deriva * Math.sin(r * 0.06 + S.ph), dy = S.deriva * 0.6 * Math.cos(r * 0.045 + S.ph * 1.3);
+  if (S.slide) dx += S.slide.d * suave01(S.slide.t / 6.5);
+  dx += S.base || 0;
+  dy += n.hundir * (S.capa === 'lejos' ? 1.2 : S.capa === 'medio' ? 2.6 : 4.5);   // al retirarse, se hunde (lo cercano, más deprisa)
+  dy -= n.cocito * (S.capa === 'lejos' ? 30 : 42);   // en Cocito, arriba: el suelo queda libre
+  return { X: ox + (dx - (cam.x - X.ancla.x) * p) * E, Y: oy + (dy - (cam.y - X.ancla.y) * p) * E };
+}
+function estamparEscAbismo(c, S, img, o, alfa, E, compo) {
+  if (alfa < 0.01) return;
+  const b = S.caja, x = o.X + b.x0 * E, y = o.Y + b.y0 * E, w = (b.x1 - b.x0) * E, h = (b.y1 - b.y0) * E;
+  if (x > W + 60 || y > H + 60 || x + w < -60 || y + h < -60) return;   // (con holgura: el lienzo del paso A tiene margen)
+  c.globalAlpha = Math.min(1, alfa); if (compo) c.globalCompositeOperation = compo;
+  if (S.nucleo) {   // el núcleo respira: se dilata despacio y un poco más con cada latido
+    const e = 1 + 0.018 * Math.sin(ESC_ABISMO.reloj * 0.5) + 0.05 * (S._fl || 0), cx = o.X + S.nucleo.x * E, cy = o.Y + S.nucleo.y * E;
+    c.drawImage(img, cx + (x - cx) * e, cy + (y - cy) * e, w * e, h * e);
+  } else c.drawImage(img, x, y, w, h);
+  c.globalAlpha = 1; if (compo) c.globalCompositeOperation = 'source-over';
+}
+// Su luz (aditiva): venas y fotóforos, los destellos que corren por ellas y los órganos que te siguen
+function luzEscAbismo(c, S, V) {
+  if (!S._o) return;
+  const X = ESC_ABISMO, n = X.niv, A = ARTE_ABISMO, E = V.E, obj = OBJ_ESC_ABISMO[X.estado] || OBJ_ESC_ABISMO.presencia;
+  const base = S.nucleo ? n.nucleo : n.luz * (S.capa === 'lejos' ? 0.6 : 1) * n[S.capa] / Math.max(0.3, obj[S.capa] || 0.3), hun = n.hundir;
+  c.globalCompositeOperation = 'lighter';
+  estamparEscAbismo(c, S, S.luz, S._o, clamp(base * (1 - suave01(hun / 7)) + S._fl * 0.9, 0, 1.4), E);
+  const aP = clamp((base + S._fl) * 0.9, 0, 1) * (1 - suave01(hun / 6));
+  if (aP > 0.03) for (const P of S.pulsos) { const pts = P.V.pts, q = pts[Math.min(pts.length - 1, (P.u * pts.length) | 0)], x = S._o.X + q.x * E, y = S._o.Y + q.y * E; if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue;
+    const d = P.V.ancho * 4 * E; c.globalAlpha = aP * 0.75; c.drawImage(A.brillo(), x - d / 2, y - d / 2, d, d); c.globalAlpha = aP * 0.3; c.drawImage(A.halo(), x - d * 1.6, y - d * 1.6, d * 3.2, d * 3.2); }
+  if (S.organosPos && n.organo > 0.02) for (const O of S.organosPos) {   // te miran: la pupila se va hacia el submarino
+    const x = S._o.X + O.x * E, y = S._o.Y + O.y * E, dx = V.SX - x, dy = V.SY - y, dl = Math.hypot(dx, dy) || 1, cerca = clamp(1.4 - dl / (60 * E), 0, 1);
+    O.ox = lerp(O.ox, dx / dl * O.r * 0.38, 0.02); O.oy = lerp(O.oy, dy / dl * O.r * 0.38, 0.02);
+    const a = n.organo * (0.35 + 0.65 * cerca) * (0.75 + 0.25 * Math.sin(X.reloj * 1.3 + O.x)) * (1 - suave01(hun / 5));
+    c.globalAlpha = clamp(a * 0.5, 0, 1); const R1 = O.r * 3.2 * E; c.drawImage(A.halo(), x - R1, y - R1, R1 * 2, R1 * 2);
+    c.globalAlpha = clamp(a, 0, 1); const R2 = O.r * 0.85 * E; c.drawImage(A.brillo(), x + O.ox * E - R2, y + O.oy * E - R2, R2 * 2, R2 * 2);
+  }
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+}
+// Una capa: la piel de cada estructura (más visible con la ola de un latido) y después su luz
+function capaEscAbismo(c, nombre, V) {
+  const X = ESC_ABISMO, n = X.niv, E = V.E, al = n[nombre] * (1 - suave01(n.hundir / 9));
+  for (const S of X.S) {
+    if (S.capa !== nombre || !S.listo) continue;
+    const o = vistaEscAbismo(S, V.ox, V.oy, E), cj = S.caja, d = Math.hypot((o.X + (cj.x0 + cj.x1) / 2 * E - V.nX) / E, (o.Y + (cj.y0 + cj.y1) / 2 * E - V.nY) / E);
+    S._o = o; S._fl = olaEscenaAbismo(d);
+    if (!S.nucleo) estamparEscAbismo(c, S, S.piel, o, al + S._fl * 0.15 * n[nombre], E);
+  }
+  for (const S of X.S) if (S.capa === nombre && S.listo && !S.nucleo) luzEscAbismo(c, S, V);
+}
+function vistaFrameAbismo(sx, sy, E, s) {
+  const X = ESC_ABISMO, V = { ox: sx(cam.x), oy: sy(cam.y), E, SX: sx(s.x), SY: sy(s.y), nX: X.nX, nY: X.nY };
+  const N = X.nuc; if (N && N.listo) { const o = vistaEscAbismo(N, V.ox, V.oy, E); V.nX = X.nX = o.X + N.nucleo.x * E; V.nY = X.nY = o.Y + N.nucleo.y * E; }
+  return V;
+}
+// (A) Detrás de todo, tras el agua: el resplandor del núcleo, lo lejano, el núcleo, lo medio y, en Cocito, el fundido
+// hacia el suelo. Lo que tus focos alumbran de su piel se aclara un poco más.
+// Rendimiento (es la escena más pesada del juego):
+//  · se pinta en un lienzo aparte a media resolución, empezando por el mismo degradado del agua, y se estampa entero
+//    de una vez (sustituye al relleno del agua: no cuesta un relleno más). Son capas grandes y suaves, cuyas imágenes
+//    ya están guardadas a menos resolución: no se nota.
+//  · se repinta un fotograma sí y otro no; en el otro se estampa el de antes, desplazado lo que se ha movido la cámara
+//    (con el parallax medio de sus capas). Lleva un margen alrededor para que al desplazarlo no asome un borde.
+// Devuelve true si ha cubierto la pantalla (entonces no hace falta pintar el agua).
+const RES_ESC_ABISMO = 0.5, MARGEN_ESC_ABISMO = 32;
+let LIENZO_ESC_ABISMO = null;
+function dibujarEscenaAbismo(sx, sy, E, s, I, yTop, yBot) {
+  const X = ESC_ABISMO; if (!X.S || !X.ancla) return false;
+  const n = X.niv; if (n.lejos + n.medio + n.nucleo < 0.01) return false;
+  const M = MARGEN_ESC_ABISMO, w = Math.ceil((W + 2 * M) * RES_ESC_ABISMO), h = Math.ceil((H + 2 * M) * RES_ESC_ABISMO);
+  if (!LIENZO_ESC_ABISMO) LIENZO_ESC_ABISMO = document.createElement('canvas');
+  const L = LIENZO_ESC_ABISMO; if (L.width !== w || L.height !== h) { L.width = w; L.height = h; X.lienzoListo = false; }
+  X.fr = (X.fr || 0) + 1;
+  if (X.lienzoListo && (X.fr & 1)) {   // el de antes, desplazado
+    const dx = clamp(-(cam.x - X.camR.x) * 0.4 * E, -M, M), dy = clamp(-(cam.y - X.camR.y) * 0.4 * E, -M, M);
+    ctx.drawImage(L, -M + dx, -M + dy, W + 2 * M, H + 2 * M); return true;
+  }
+  const c = L.getContext('2d');
+  c.setTransform(RES_ESC_ABISMO, 0, 0, RES_ESC_ABISMO, M * RES_ESC_ABISMO, M * RES_ESC_ABISMO); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+  const gA = c.createLinearGradient(0, 0, 0, H); gA.addColorStop(0, colorTabla(BAL.agua.colores, Math.max(0, yTop))); gA.addColorStop(1, colorTabla(BAL.agua.colores, Math.max(0, yBot)));
+  c.fillStyle = gA; c.fillRect(-M, -M, W + 2 * M, H + 2 * M);
+  const A = ARTE_ABISMO, V = vistaFrameAbismo(sx, sy, E, s), fl = X.fl, N = X.nuc;
+  c.globalCompositeOperation = 'lighter';
+  const hr = 80 * E; c.globalAlpha = clamp(0.06 + 0.22 * n.nucleo + 0.2 * fl, 0, 0.6); c.drawImage(A.halo(), V.nX - hr, V.nY - hr, hr * 2, hr * 2);
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  capaEscAbismo(c, 'lejos', V);
+  c.fillStyle = colorTabla(BAL.agua.colores, cam.y, 0.3); c.fillRect(-M, -M, W + 2 * M, H + 2 * M);   // niebla entre lo lejano y lo medio
+  if (N && N.listo) {   // el núcleo atraviesa la niebla (es la fuente de la luz de todo) y, en su fondo, un punto blanco nítido
+    N._o = vistaEscAbismo(N, V.ox, V.oy, E); N._fl = fl;
+    estamparEscAbismo(c, N, N.piel, N._o, n.lejos * (1 - suave01(n.hundir / 9)) + fl * 0.15 * n.lejos, E);
+    luzEscAbismo(c, N, V);
+    const x = N._o.X + N.nucleo.fx * E, y = N._o.Y + N.nucleo.fy * E, d = (1.6 + 0.5 * fl + 0.15 * Math.sin(X.reloj * 0.5)) * E;
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(n.nucleo * 0.9 + fl * 0.5, 0, 1); c.drawImage(A.brillo(), x - d, y - d, d * 2, d * 2);
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  }
+  capaEscAbismo(c, 'medio', V);
+  c.fillStyle = colorTabla(BAL.agua.colores, cam.y, 0.12); c.fillRect(-M, -M, W + 2 * M, H + 2 * M);
+  if (I.luces && I.fallo.luces <= 0 && n.cocito < 0.5 && n.medio > 0.02) {   // el haz descubre su piel
+    const FL = focosDe(I), ap = FL.apertura, v = verticeFoco(s.derecha, ap), ax = V.SX + v.x * E, ay = V.SY + v.y * E, Lf = FL.alcance * E, ang = s.derecha ? 0 : Math.PI;
+    c.save(); c.beginPath(); c.moveTo(ax, ay); c.arc(ax, ay, Lf, ang - ap, ang + ap); c.closePath(); c.clip();
+    for (const S of X.S) if (S.capa === 'medio' && S.listo && S._o) estamparEscAbismo(c, S, S.piel, S._o, 0.38 * Math.min(1, n.medio / 0.5), E, 'lighter');
+    c.restore();
+  }
+  if (n.cocito > 0.02) {   // Cocito: lo de abajo se funde con el agua y el suelo queda libre
+    const yS = sy(BAL.cocito.suelo), y0 = yS - 34 * E, y1 = yS - 10 * E, gC = c.createLinearGradient(0, y0, 0, y1);
+    gC.addColorStop(0, colorTabla(BAL.agua.colores, BAL.cocito.suelo, 0)); gC.addColorStop(1, colorTabla(BAL.agua.colores, BAL.cocito.suelo, n.cocito));
+    c.fillStyle = gC; c.fillRect(-M, y0, W + 2 * M, y1 - y0);
+    c.fillStyle = colorTabla(BAL.agua.colores, BAL.cocito.suelo, n.cocito); c.fillRect(-M, y1, W + 2 * M, H + M - y1);
+  }
+  X.camR = { x: cam.x, y: cam.y }; X.lienzoListo = true;
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(L, -M, -M, W + 2 * M, H + 2 * M);
+  return true;
+}
+// (B) Lo cercano, por delante del submarino (en los bordes de la pantalla; no en Cocito)
+function dibujarEscenaAbismoCerca(sx, sy, E, s) {
+  const X = ESC_ABISMO; if (!X.S || !X.ancla || X.niv.cerca < 0.01) return;
+  capaEscAbismo(ctx, 'cerca', vistaFrameAbismo(sx, sy, E, s));
+}
+// (C) En la capa de oscuridad: la luz del núcleo, y la de cada latido, aclara el agua y su cuerpo
+function luzEscenaAbismo(c) {
+  const X = ESC_ABISMO; if (!X.S || !X.ancla) return;
+  const n = X.niv, a = clamp(0.2 * n.lejos + 0.12 * n.medio + 0.2 * n.luz + 0.35 * n.nucleo + 0.4 * X.fl, 0, 0.8); if (a < 0.02) return;
+  const R = Math.max(W, H) * 0.95, g = c.createRadialGradient(X.nX, X.nY, 0, X.nX, X.nY, R);
+  g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.45, `rgba(0,0,0,${a * 0.6})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = g; c.fillRect(0, 0, W, H); c.restore();
+}
+
 // ---- Pasadas: el cuerpo cruzando (de fondo, con parallax; o la carga, en primer plano) ----
+// (v346: en el combate y en Cocito ya no hay pasadas: se mueve la escena. Quedan para «El roce», a los 9.000 m.)
 // Una pasada es un tramo del cuerpo: frente en bx, cola L m detrás (dir = hacia dónde va), de by − H a by + H.
 // Con p < 1 está lejos: se ve p veces más pequeña y se mueve p veces más despacio respecto a la cámara.
 function pasadaAbismo(o = {}) {
@@ -7780,14 +8466,14 @@ function actualizarCocito(dt) {
   if (I.cocitoLatido === undefined) I.cocitoLatido = 2;
   I.cocitoLatido -= dt;
   if (I.cocitoLatido <= 0 && !inm.derrumbe) {
-    I.cocitoLatido = lerp(C.latido[0], C.latido[1], Math.random()); I.cocitoFx = 1; I.flashCristal = Math.max(I.flashCristal || 0, 0.5);
+    I.cocitoLatido = lerp(C.latido[0], C.latido[1], Math.random()); I.cocitoFx = 1; I.flashCristal = Math.max(I.flashCristal || 0, 1);   // v346: 0,5 → 1
     if (s.y > BAL.fondo + 20) { Sonido.latido(0.4); for (const a of I.anfipodos || []) if (Math.random() < 0.7) a.hilo = elegirHilo(a); }
   }
   if (!I.jefe) I.flashCristal = Math.max(0, (I.flashCristal || 0) - dt * 1.4);
   if (s.y > BAL.fondo + 20) {
     // de vez en cuando, muy lejos, el roce sobre los campos de cristal
     I.tRoceCocito = (I.tRoceCocito ?? 25) - dt;
-    if (I.tRoceCocito <= 0 && !I.jefe) { I.tRoceCocito = 35 + Math.random() * 25; pasadaAbismo({ p: 0.3, v: 9, oy: -20 - Math.random() * 15, H: 30 }); }
+    if (I.tRoceCocito <= 0 && !I.jefe) { I.tRoceCocito = 35 + Math.random() * 25; deslizarAbismo(); }   // v346
     if (!I.jefe) actualizarPasadas(dt);
     actualizarAnfipodos(dt);
     vigilarCocito();
@@ -9344,7 +10030,7 @@ function actualizarRoce(dt) {
 function vigilarSilencio(dt) {
   const I = inm, s = I.sub; if (!G.cocito || novG().voz || (I.persefone && I.persefone.voz)) return;
   const q = posObjPersefone(OBJ_PERSEFONE[1]), cerca = Math.hypot(q.x - s.x, q.y - s.y) < 14;
-  const callado = cerca && !I.luces && !s.empuja && Math.hypot(s.vx, s.vy) < 0.8;
+  const callado = cerca && !I.luces && !s.empuja;   // v344: sin límite de velocidad (la corriente te mueve con el motor parado)
   I.tSilencio = callado ? (I.tSilencio || 0) + dt : 0;
 }
 function entregarPersefone(I, resumen) {
@@ -9590,6 +10276,8 @@ function desplegarBaliza(e) {
    --------------------------------------------------------------------- */
 function terminarInmersion(resultado, causa) {
   const I = inm; if (!I || modo !== 'inmersion') return;
+  liberarEscenaAbismo();   // v346
+  Sonido.soltarEfectos();   // v347
   if (TUTO.activo) { if (resultado === 'vuelta') terminarTutorial(true); else ocultarGestoTuto(); }   // v254: hecho al entrar por la esclusa; si no, se repite
   for (const k in entrada) entrada[k] = false;
   G.nInmersion++;
@@ -10600,7 +11288,8 @@ function render(dt) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, colorTabla(BAL.agua.colores, Math.max(0, yTop)));
   g.addColorStop(1, colorTabla(BAL.agua.colores, Math.max(0, yBot)));
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // v346: el Guardián, detrás de todo (las paredes lo tapan); cuando está, su lienzo ya trae el agua
+  if (!dibujarEscenaAbismo(sx, sy, E, s, I, yTop, yBot)) { ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
 
   // Cielo y plataforma de la base si la superficie está en pantalla (v244: el mismo atardecer y la misma base que en
   // el menú, vistos desde el agua; lo fijo va en capas guardadas, ver capaSuperficie)
@@ -10802,6 +11491,7 @@ function render(dt) {
   if (I.cortinas || I.polvo) dibujarSedimento(sx, sy, E);   // el derrumbe: cortinas de sedimento y polvo
   if (calamarAgarra) mazasSobreSub(I.jefe, sx, sy, E);
   if (I.jefe && I.jefe.J.tipo === 'kraken' && I.jefe.estado === 'agarre') enroscarKraken(I.jefe, sx, sy, E, I);   // v215: el filamento, por encima del casco   // las mazas de los tentáculos, por encima del casco
+  dibujarEscenaAbismoCerca(sx, sy, E, s);   // v346: lo cercano del Guardián, por delante del submarino
 
   prf('submarino');   // v309
   // ---- Oscuridad: capa negra con "agujeros" de luz (GDD 12.4) ----
@@ -10919,7 +11609,7 @@ function render(dt) {
   prf('luz: focos');   // v310
   // Estaciones levantadas: sus focos fijos alumbran la cornisa. Van fuera del recorte de visibilidad del submarino
   // (si no, junto a una cueva solo se verían dentro de tu propio haz), pero sí dentro de la zona iluminable.
-  lctx.save(); lctx.clip(zonaLuz); luzEstaciones(lctx, sx, sy, E, yTop, yBot, I.t); luzFumarolas(lctx, sx, sy, E, yTop, yBot, I.t); luzPdi(lctx, sx, sy, E, yTop, yBot, I.t); luzRescates(lctx, sx, sy, E, yTop, yBot, I.t); luzSOS(lctx, sx, sy, E, yTop, yBot, I.t); luzRed(lctx, sx, sy, E, yTop, yBot, I.t); luzCabo(lctx, sx, sy, E, I.t); luzTalleres(lctx, sx, sy, E, yTop, yBot, I.t); if (I.jefe && I.jefe.J.tipo === 'kraken') luzKraken(lctx, I.jefe, sx, sy, E); lctx.restore();
+  lctx.save(); lctx.clip(zonaLuz); luzEstaciones(lctx, sx, sy, E, yTop, yBot, I.t); luzFumarolas(lctx, sx, sy, E, yTop, yBot, I.t); luzPdi(lctx, sx, sy, E, yTop, yBot, I.t); luzRescates(lctx, sx, sy, E, yTop, yBot, I.t); luzEscenaAbismo(lctx); luzSOS(lctx, sx, sy, E, yTop, yBot, I.t); luzRed(lctx, sx, sy, E, yTop, yBot, I.t); luzCabo(lctx, sx, sy, E, I.t); luzTalleres(lctx, sx, sy, E, yTop, yBot, I.t); if (I.jefe && I.jefe.J.tipo === 'kraken') luzKraken(lctx, I.jefe, sx, sy, E); lctx.restore();
   { const kC = hondura(cam.y);   // v164: la luz sobre la pared se apaga en degradado hacia dentro de la roca
     if (kC > 0) { lctx.save(); lctx.clip(zonaRoca(sx, sy, E, yTop, yBot), 'evenodd'); lctx.globalCompositeOperation = 'source-over';
       sombraCaraPared(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot, kC, cuevasVis); lctx.restore(); } }
