@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v347</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v348</span></p>
     </div>
   </div>
 
@@ -4735,7 +4735,7 @@ const Sonido = {
   // lenta (el agua) y un eco oscuro. Suena mientras se mantiene pulsado.
   emisorIni() {
     if (!this.listo || !G.opciones.sonido) return null;
-    const c = this.ctx, t0 = c.currentTime, f = 165, g = this.ganancia(0), lp = this.filtro('lowpass', 1100, 0.7);
+    const c = this.ctx, t0 = c.currentTime, f = 131, g = this.ganancia(0), lp = this.filtro('lowpass', 950, 0.7);   // v348: más grave (era 165)
     const eco = c.createDelay(1.5), ecoG = this.ganancia(0.3), ecoF = this.filtro('lowpass', 480, 0.5); eco.delayTime.value = 0.55;
     const wow = c.createOscillator(), osc = []; wow.frequency.value = 0.9;
     for (const [m, v, tipo] of [[1, 1, 'sine'], [2, 0.42, 'triangle'], [3, 0.14, 'sine']]) {
@@ -4826,12 +4826,13 @@ const Sonido = {
   EFECTOS: { inquietante: 'sonido/fx_guardian_inquietante.mp3', crujido: 'sonido/fx_crujido.mp3', caida: 'sonido/fx_rotura_caida.mp3',
     impacto: 'sonido/fx_impacto_cocito.mp3', trasImpacto: 'sonido/fx_tras_impacto.mp3' },
   efectos: {},
-  cargarEfectos() {
-    if (!this.listo || this.efectosPedidos) return; this.efectosPedidos = true;
-    for (const [k, url] of Object.entries(this.EFECTOS)) {
-      fetch(url).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+  cargarEfectos(claves) {   // v348: por nombre, cada uno poco antes de su momento (decodificados ocupan ~5 MB)
+    if (!this.listo) return; const P = this.efectosPedidos || (this.efectosPedidos = {}), gen = this.genEfectos || 0;
+    for (const k of claves) {
+      if (P[k]) continue; P[k] = true;
+      fetch(this.EFECTOS[k]).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
         .then(ab => new Promise((ok, mal) => this.ctx.decodeAudioData(ab, ok, mal)))
-        .then(buf => { if (this.efectosPedidos) this.efectos[k] = buf; }).catch(() => { });
+        .then(buf => { if ((this.genEfectos || 0) === gen) this.efectos[k] = buf; }).catch(() => { });
     }
   },
   // Suena una vez y se suelta. Devuelve con qué fundirlo, o null si no está cargado (entonces, lo sintetizado)
@@ -4849,7 +4850,7 @@ const Sonido = {
     h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0001, h.g.gain.value), t); h.g.gain.linearRampToValueAtTime(0.0001, t + seg);
     try { h.src.stop(t + seg + 0.05); } catch (e) { }
   },
-  soltarEfectos() { this.efectos = {}; this.efectosPedidos = false; },
+  soltarEfectos() { this.efectos = {}; this.efectosPedidos = null; this.genEfectos = (this.genEfectos || 0) + 1; },
   // El suelo cruje: chasquidos sueltos y un gemido grave de roca
   crujeSuelo() {
     if (!this.listo || !G.opciones.sonido) return;
@@ -7579,23 +7580,33 @@ function estadoEscenaAbismo(I) {
 }
 function prepararEscenaAbismo(k) {
   const X = ESC_ABISMO;
-  X.S = ARTE_ABISMO.crearEscena(4242); X.cola = X.S.slice(); X.paso = null; X.k = k; X.nuc = X.S.find(S => S.nucleo) || null; X.lienzoListo = false;
+  X.S = ARTE_ABISMO.crearEscena(4242); X.cola = X.S.slice(); X.paso = null; X.estrenar = null; X.k = k; X.nuc = X.S.find(S => S.nucleo) || null; X.lienzoListo = false;
+  // v348: lo que va al lienzo de media resolución (lo medio y el núcleo), pintado ya a esa resolución
+  for (const S of X.S) { if (S.capa === 'medio') S.q = 0.5; if (S.nucleo) { S.q = 0.5; S.ql = 0.5; } }
 }
-// Se pinta por pasos (un tubo cada vez) y con un presupuesto de tiempo por fotograma: pintarlo todo de golpe, o
-// una estructura entera, daría tirones en el móvil
+// Se pinta por pasos (un tubo cada vez): como mucho un paso por fotograma (esto se llama en cada paso de la física, y
+// con el juego atrasado son varios por fotograma) y, después de cada uno, descansa el triple de lo que tardó: así nunca
+// se lleva más de una cuarta parte del tiempo. Al acabar una estructura, cada imagen se «estrena» dibujándola una vez
+// en el lienzo de la escena (el navegador la pinta de verdad y la sube a la tarjeta gráfica la primera vez que se
+// usa): si no, el primer fotograma con el Guardián a la vista pagaba todo de golpe.
 function hornearPiezaAbismo() {
   const X = ESC_ABISMO, A = ARTE_ABISMO, t0 = performance.now();
-  do {
+  if (t0 < (X.horno || 0)) return;
+  if (X.estrenar) {
+    const img = X.estrenar.imgs.shift(); lienzoEscAbismo().getContext('2d').drawImage(img, 0, 0, 1, 1);
+    if (!X.estrenar.imgs.length) { X.estrenar.S.listo = true; X.estrenar = null; }
+  } else {
     if (!X.paso) X.paso = { S: X.cola[0], it: A.hornearEstructura(X.cola[0], X.k) };
     if (X.paso.it.next().done) {
       const S = X.paso.S; X.cola.shift(); X.paso = null;
       S.organosPos = S.tubos.flatMap(T => T.organos.map(o => { const p = A.puntoEn(T.C, o.s), r = T.r(o.s); return { x: p.x + p.nx * r * o.v, y: p.y + p.ny * r * o.v, r: r * 0.62, ox: 0, oy: 0 }; }));
-      S.listo = true;
+      X.estrenar = { S, imgs: [S.piel, S.luz] };
     }
-  } while (X.cola.length && performance.now() - t0 < 4);
+  }
+  const t1 = performance.now(); X.horno = t1 + Math.max(10, (t1 - t0) * 3);
 }
 function liberarEscenaAbismo() {
-  const X = ESC_ABISMO; X.S = X.cola = X.nuc = X.ancla = X.paso = null; X.latidos = []; X.estado = null; X.flashAnt = 0; X.lienzoListo = false;
+  const X = ESC_ABISMO; X.S = X.cola = X.nuc = X.ancla = X.paso = X.estrenar = null; X.latidos = []; X.estado = null; X.flashAnt = 0; X.lienzoListo = false;
   if (typeof LIENZO_ESC_ABISMO !== 'undefined' && LIENZO_ESC_ABISMO) { LIENZO_ESC_ABISMO.width = LIENZO_ESC_ABISMO.height = 0; LIENZO_ESC_ABISMO = null; }
   for (const q in X.niv) X.niv[q] = 0;
 }
@@ -7618,9 +7629,20 @@ function deslizarAbismo() {
 }
 function actualizarEscenaAbismo(dt) {
   const I = inm, X = ESC_ABISMO; if (!I || modo !== 'inmersion') return;
-  if (!G.cocito && I.sub.y > BAL.jefes.abismo.desde - 700) Sonido.cargarEfectos();   // v347: los sonidos del final, antes de hacer falta
+  const cerca = !G.cocito && I.sub.y > BAL.jefes.abismo.desde - 700;   // v348: 700 m antes, se va preparando
+  // v347–v348: los sonidos del final, cada uno poco antes de su momento (y se sueltan al sonar)
+  const jA = I.jefe && I.jefe.J.tipo === 'abismo' ? I.jefe : null;
+  if (cerca) Sonido.cargarEfectos(['inquietante']);
+  if (jA && (jA.estado === 'calma' || jA.estado === 'posa')) Sonido.cargarEfectos(['crujido', 'caida']);
+  if (jA && (jA.estado === 'cede' || jA.estado === 'derrumbe')) Sonido.cargarEfectos(['impacto', 'trasImpacto']);
   const est = estadoEscenaAbismo(I), n = X.niv;
   if (est === 'presencia' && !I.jefe && !I.inquietanteSonado && Sonido.efecto('inquietante', 0.85, 'amb')) { I.inquietanteSonado = true; Sonido.apartarMusica(14); }   // v347: algo enorme, ahí abajo
+  if (!est && cerca) {   // v348: aún no se ve, pero se va pintando (sin prisa) para que al llegar esté listo
+    const k = cam.esc * dpr;
+    if (!X.S) prepararEscenaAbismo(k);
+    if (X.cola.length || X.estrenar) hornearPiezaAbismo();
+    X.tLibre = 0; return;
+  }
   if (!est) {   // ya no estás donde está él: se apaga y, al rato, se libera la memoria
     if (!X.S) return;
     X.reloj += dt; for (const q in n) n[q] = lerp(n[q], 0, Math.min(1, dt * 0.9));
@@ -7629,8 +7651,8 @@ function actualizarEscenaAbismo(dt) {
   }
   X.tLibre = 0;
   const k = cam.esc * dpr;
-  if (!X.S || (!X.cola.length && Math.abs(X.k - k) / k > 0.3)) prepararEscenaAbismo(k);   // (otra escala de pantalla: se vuelve a pintar)
-  if (X.cola.length) hornearPiezaAbismo();
+  if (!X.S || (!X.cola.length && !X.estrenar && Math.abs(X.k - k) / k > 0.3)) prepararEscenaAbismo(k);   // (otra escala de pantalla: se vuelve a pintar)
+  if (X.cola.length || X.estrenar) hornearPiezaAbismo();
   if (!X.ancla) X.ancla = { x: cam.x, y: cam.y };
   X.reloj += dt;
   if (est !== X.estado) {
@@ -7723,12 +7745,16 @@ function vistaFrameAbismo(sx, sy, E, s) {
 // Devuelve true si ha cubierto la pantalla (entonces no hace falta pintar el agua).
 const RES_ESC_ABISMO = 0.5, MARGEN_ESC_ABISMO = 32;
 let LIENZO_ESC_ABISMO = null;
+function lienzoEscAbismo() {
+  const M = MARGEN_ESC_ABISMO, w = Math.ceil((W + 2 * M) * RES_ESC_ABISMO), h = Math.ceil((H + 2 * M) * RES_ESC_ABISMO);
+  if (!LIENZO_ESC_ABISMO) LIENZO_ESC_ABISMO = document.createElement('canvas');
+  const L = LIENZO_ESC_ABISMO; if (L.width !== w || L.height !== h) { L.width = w; L.height = h; ESC_ABISMO.lienzoListo = false; }
+  return L;
+}
 function dibujarEscenaAbismo(sx, sy, E, s, I, yTop, yBot) {
   const X = ESC_ABISMO; if (!X.S || !X.ancla) return false;
   const n = X.niv; if (n.lejos + n.medio + n.nucleo < 0.01) return false;
-  const M = MARGEN_ESC_ABISMO, w = Math.ceil((W + 2 * M) * RES_ESC_ABISMO), h = Math.ceil((H + 2 * M) * RES_ESC_ABISMO);
-  if (!LIENZO_ESC_ABISMO) LIENZO_ESC_ABISMO = document.createElement('canvas');
-  const L = LIENZO_ESC_ABISMO; if (L.width !== w || L.height !== h) { L.width = w; L.height = h; X.lienzoListo = false; }
+  const M = MARGEN_ESC_ABISMO, L = lienzoEscAbismo();
   X.fr = (X.fr || 0) + 1;
   if (X.lienzoListo && (X.fr & 1)) {   // el de antes, desplazado
     const dx = clamp(-(cam.x - X.camR.x) * 0.4 * E, -M, M), dy = clamp(-(cam.y - X.camR.y) * 0.4 * E, -M, M);
