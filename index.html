@@ -2399,7 +2399,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v354</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v355</span></p>
     </div>
   </div>
 
@@ -4871,7 +4871,7 @@ const Sonido = {
   // El fallo eléctrico: el grabado, con el tono algo cambiado cada vez para que no canse; si no está, el pitido de antes
   falloElectrico() {
     this.cargarFijos();
-    if (!this.fijo('falloElectrico', 0.42, 0.93 + Math.random() * 0.14)) this.tono(140, 0.18, 'sawtooth', 0.05);
+    if (!this.fijo('falloElectrico', 0.14, 0.93 + Math.random() * 0.14)) this.tono(140, 0.18, 'sawtooth', 0.05);
   },
   // El suelo cruje: chasquidos sueltos y un gemido grave de roca
   crujeSuelo() {
