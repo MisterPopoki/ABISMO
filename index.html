@@ -2419,7 +2419,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v366</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v367</span></p>
     </div>
   </div>
 
@@ -3267,7 +3267,7 @@ function semillaDeCodigo(txt) {
 }
 function partidaNueva() {
   return {
-    version: 1, semilla: (Math.random() * 1e9) | 0, creditos: BAL.economia.creditosIniciales, almacen: {}, barcosMin: 2, cuevasLab: 1,   // v287 · v290: cuevas laberínticas
+    version: 1, semilla: (Math.random() * 1e9) | 0, creditos: BAL.economia.creditosIniciales, almacen: {}, barcosMin: 2, cuevasLab: 1, cuevasRepisa: 1,   // v287 · v290: cuevas laberínticas · v366: bocas lejos de las repisas
     niveles: { casco: 0, calefaccion: 0, soporte: 0, blindaje: 0, focos: 0, bateria: 0, carga: 0, taladro: 0, garra: 0, pulso: 0 },
     frontal: 'taladro', balizas: 0, bengalas: 0, balizasColocadas: [], motores: { serie: true }, motorMontado: 'serie', subConstruido: true, estres: 0, record: 0,
     pecios: [], primerPecio: null, encargosOferta: [], encargosActivos: [], registro: [], recolectados: {},
@@ -20796,10 +20796,18 @@ Fosa.cuevas = function () {
       const rng = mulberry32(hash2(G.semilla + 7777, zi * 2 + (lado > 0 ? 1 : 0)));
       const lo = Math.max(z.desde + 40, 60), hi = z.hasta - 40;
       // lejos de mesetas y estaciones; en la misma pared, lo bastante lejos para que dos laberintos no se crucen
-      const sitioLibre = y => mes.every(m => Math.abs(m.y - y) > 110) && out.every(c => c.lado === lado
-        ? Math.abs(c.y - y) > PARAM_CUEVA[c.zi].vmax + P.vmax + 40 : Math.abs(c.y - y) > 70);
+      const otrasLejos = y => out.every(c => c.lado === lado ? Math.abs(c.y - y) > PARAM_CUEVA[c.zi].vmax + P.vmax + 40 : Math.abs(c.y - y) > 70);
+      const sitioLibre = y => mes.every(m => Math.abs(m.y - y) > 110) && otrasLejos(y);
       let y = lo + rng() * (hi - lo);
       for (let k = 0; k < 40 && !sitioLibre(y); k++) y = lo + rng() * (hi - lo);
+      // v366 (partidas nuevas): si no ha encontrado sitio, la boca nunca cae junto a la cuña de una repisa de su pared
+      // (la vaciaba por dentro y la dejaba como una losa suelta con un pincho colgando). Se busca la cota libre más
+      // cercana, primero respetando la distancia con las otras cuevas y, si no hay, solo lejos de las repisas.
+      if ((G.cuevasRepisa | 0) >= 1 && !sitioLibre(y)) {
+        const margen = CUEVA.entrada + 4, bajoRepisa = yy => mes.some(m => m.lado === lado && yy > m.y - margen && yy < m.y + m.H1 + m.H2 + margen);
+        const buscar = ok => { for (let d = 0; d <= hi - lo; d++) for (const s of [1, -1]) { const yy = y + s * d; if (yy >= lo && yy <= hi && ok(yy)) return yy; } return null; };
+        if (bajoRepisa(y)) { const a = buscar(yy => !bajoRepisa(yy) && otrasLejos(yy)), b = a === null ? buscar(yy => !bajoRepisa(yy)) : a; if (b !== null) y = b; }
+      }
       // Si el laberinto sale demasiado corto o con pocos callejones, se vuelve a tirar (hasta 6 veces) y se queda el mejor
       let cueva = null;
       for (let intento = 0; intento < 6; intento++) {
