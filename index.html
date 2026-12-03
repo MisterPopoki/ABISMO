@@ -11,7 +11,7 @@
    ===================================================================================================================== */
 /* ---------- Común: el panel de Datos como lecturas en ventanitas de cristal ---------- */
 /* Móvil: rejilla fija de tres columnas (la zona, más ancha): los datos no saltan de fila al cambiar de largo */
-body.consola.tactil .hud-info{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:3px;font-size:11px}
+body.consola.tactil .hud-info{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.1fr) minmax(0,1fr);gap:3px;font-size:11px}
 body.consola .hud-info > div:not(.hud-botones){display:flex!important;align-items:baseline;justify-content:space-between;gap:5px;min-width:0;
   position:relative;padding:2px 6px;border-radius:3px;
   background:repeating-linear-gradient(180deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px),#03090b;
@@ -2419,7 +2419,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v367</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v372</span></p>
     </div>
   </div>
 
@@ -4256,8 +4256,6 @@ const Sonido = {
     let cerca = null, dc = 1e9;
     if (activo) for (const cr of I.fauna) if (cr.estado === 'persecucion') { const dd = Math.hypot(cr.x - s.x, cr.y - s.y); if (dd < dc) { dc = dd; cerca = cr; } }
     if (activo && I.jefe && I.jefe.J.tipo !== 'abismo' && I.jefe.estado !== 'espera' && I.jefe.estado !== 'vencido') { const j = I.jefe, dd = Math.hypot(j.x - s.x, j.y - s.y); if (dd < dc) { dc = dd; cerca = { e: { tam: j.J.tam }, x: j.x, vx: j.vx, vy: j.vy }; } }
-    if (cerca && !this.acechoAnt && PRF.on) sonidoAlInforme('acecho (' + (cerca.e.n || 'jefe') + ')', []);   // v356
-    this.acechoAnt = !!cerca;
     if (cerca) {
       const tam = cerca.e.tam || 2, prox = clamp(1 - dc / 40, 0, 1);
       this.hacia(S.ac.gain, 0.09 * prox * prox * clamp(tam / 4, 0.4, 1.6), 0.15);
@@ -10753,6 +10751,7 @@ function medirArea() {
   cam.base = clamp(Math.min(altoLibre / 70, innerWidth / 56), 3, 14);   // píxeles CSS por metro
   cam.esc = cam.base * (cam.zoom || 1);
   colocarFlotantes();
+  encajarHud();   // v370: el panel puede haber cambiado de ancho o haberse desplegado
 }
 /* v239 (M5) · FRANJAS FIJAS. Todo lo que flota sobre el juego va en una de dos columnas y se apila midiendo su
    altura real, así nada se monta encima de nada:
@@ -22015,6 +22014,7 @@ function actualizarRara(c, dt, d, dx, dy, detMult) {
   else if (e.id === 'calamarAleta') asusta = enCortina(c, s);   // v202
   else if (e.id === 'alicella') asusta = d < e.deteccion;      // v202: solo la distancia (los focos no le importan)
   else if (e.noHuye) asusta = false;
+  else if (e.id === 'remo') asusta = Math.hypot(dx, Math.max(0, Math.abs(dy) - e.tam * 0.45)) < e.deteccion * detMult;   // v369: distancia a su cuerpo
   else asusta = d < e.deteccion * detMult;
   if (e.id === 'deepstaria') {   // si pasas rápido cerca, se cierra como un saco (c.saco: 0 abierta → 1 cerrada) y tarda en abrirse
     if (vSub > e.velCierra && d < e.radioCierra && !(c.tSaco > 0)) {
@@ -22036,7 +22036,7 @@ function actualizarRara(c, dt, d, dx, dy, detMult) {
     v = 0; c.vx *= 0.9; c.vy *= 0.9; c.tAturdido -= dt; if (c.tAturdido <= 0) { c.estado = 'huida'; c.tHuida = 8; }
   } else if (c.estado === 'huida') {
     c.tHuida -= dt; v = e.velPersecucion; tx = c.x - dx / d * 20; ty = c.y - dy / d * 12;
-    if (e.id === 'remo') { tx = c.x; ty = c.y + 20; }   // se hunde en vertical
+    if (e.id === 'remo') { tx = c.x - Math.sign(dx) * 3; ty = c.y + (dy > 0 ? -20 : 20); }   // v369: en vertical, lejos de ti (antes, siempre hacia abajo)
     if (e.id === 'zifio') { tx = c.x + c.dir * 30; ty = c.y + 25; if (d > 95) c.fuera = true; }
     if (e.id === 'quimera') { tx = paredRara(c, c.y + 15, 2.5); ty = c.y + 15; }   // se escabulle pared abajo
     if (e.id === 'calamarAleta') { tx = c.x; ty = c.ancla.y - 22; }   // v202: sube con los brazos recogidos
@@ -33213,6 +33213,26 @@ function pintarObjetivo(ob) {
   if (antes !== el.hidden) colocarFlotantes();
 }
 function txt(id, t, cls) { const el = document.getElementById(id); if (el.textContent !== t) el.textContent = t; if (cls !== undefined && el.className !== cls) el.className = cls; }
+// v370 · Como txt, pero si el texto cambia, encoge la letra hasta que quepa (datos del panel que en el móvil se cortaban)
+const HUD_ENCAJA = ['h-zona', 'h-segura', 'h-carga', 'h-vel'];
+const CUEVA_HUD = () => { const t = TR("cueva"); return t.charAt(0).toUpperCase() + t.slice(1); };
+// clave: cuándo hay que volver a medir (por defecto, cada vez que cambia el texto; la velocidad cambia en cada fotograma,
+// así que solo se mide cuando cambia su largo o la flecha: las cifras tienen todas el mismo ancho)
+function txtEncaja(id, t, cls, clave = t) { const el = document.getElementById(id); txt(id, t, cls); if (el._enc !== clave) { el._enc = clave; encajarDato(el); } }
+const RANGO_ENCAJA = document.createRange();
+function anchoTexto(el) { RANGO_ENCAJA.selectNodeContents(el); return RANGO_ENCAJA.getBoundingClientRect().width; }   // el texto entero, aunque esté cortado (scrollWidth redondea y no ve el medio píxel que sobra)
+function encajarDato(el) {
+  el.style.fontSize = '';
+  if (!el.offsetParent) return;   // oculto (panel plegado): se mide al desplegarlo
+  // el sitio que tiene: la casilla menos su margen interior, la etiqueta y el hueco entre las dos (la casilla es un flex
+  // y el dato se encoge con ella, así que su propio ancho no sirve)
+  const p = el.parentElement, cs = getComputedStyle(p), dt = el.previousElementSibling;
+  const sitio = p.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (dt && dt.offsetParent ? dt.offsetWidth + (parseFloat(cs.columnGap) || 0) : 0);
+  if (anchoTexto(el) <= sitio - 1) return;   // (con 1 px de margen: medio píxel de más ya pinta el «…»)
+  const base = parseFloat(getComputedStyle(el).fontSize); let f = base;
+  while (anchoTexto(el) > sitio - 1 && f > base * 0.75) { f -= 0.5; el.style.fontSize = f + 'px'; }
+}
+function encajarHud() { if (modo === 'inmersion' || modo === 'carga') for (const id of HUD_ENCAJA) encajarDato(document.getElementById(id)); }
 // Texto de progreso de misiones para el aviso inferior (solo si no hay otra acción disponible)
 function avisoMisiones() {
   const I = inm, s = I.sub, E = BAL.encargos;
@@ -33261,14 +33281,14 @@ function actualizarHUD(dt) {
   const z = zonaDe(d);
   HUD.dial.zona = d > BAL.fondo + 5 ? TR("Cocito") : z.zona.nombre.replace(/^(Zona|Zone)\s+/i, '').replace(/\s+zone$/i, '');   // v232: grabado en la esfera
   { const n = z.zona.nombre.replace(/^(Zona|Zone)\s+/i, '').replace(/\s+zone$/i, ''), nc = n.charAt(0).toUpperCase() + n.slice(1);   // v318: corto, para su ventanita
-    txt('h-zona', d > BAL.fondo + 5 ? TR("Cocito") : I.enCueva ? `${nc} · ${TR("cueva")}` : `${nc} ${z.sub}/3`); }
+    txtEncaja('h-zona', d > BAL.fondo + 5 ? TR("Cocito") : I.enCueva ? `${CUEVA_HUD()} ${z.sub}/3` : `${nc} ${z.sub}/3`); }
   vigilarHudJefe(I);   // v342
   pintarBotones(I);   // v246: todos los botones (táctiles y del panel), con icono y estado
   prf('HUD: botones');   // v312
-  txt('h-segura', `${fmt(eff)} m`, d > eff ? 'mal' : d > eff * 0.85 ? 'aviso' : '');
+  txtEncaja('h-segura', `${fmt(eff)} m`, d > eff ? 'mal' : d > eff * 0.85 ? 'aviso' : '');
   const subida = -s.vy;
-  txt('h-vel', `${subida > 0.3 ? '▲' : subida < -0.3 ? '▼' : '·'} ${fmt1(Math.abs(s.vy))} m/s`, subida > BAL.estres.ascensoSeguro ? 'mal' : '');
-  txt('h-carga', `${fmt(I.kg)}/${fmt(I.eq.kgMax)} kg`, I.kg >= I.eq.kgMax - 0.5 ? 'aviso' : '');
+  { const v = `${subida > 0.3 ? '▲' : subida < -0.3 ? '▼' : '·'} ${fmt1(Math.abs(s.vy))} m/s`; txtEncaja('h-vel', v, subida > BAL.estres.ascensoSeguro ? 'mal' : '', v.length + v[0]); }
+  txtEncaja('h-carga', `${fmt(I.kg)}/${fmt(I.eq.kgMax)} kg`, I.kg >= I.eq.kgMax - 0.5 ? 'aviso' : '');
   { const fc = document.getElementById('h-carga-fila'), p = Math.round(clamp(I.kg / Math.max(1, I.eq.kgMax), 0, 1) * 100) / 100;   // v318
     if (fc._p !== p) { fc._p = p; fc.style.setProperty('--p', p); fc.classList.toggle('llena', I.kg >= I.eq.kgMax - 0.5); } }
   { const fila = document.getElementById('h-pulso-fila'), con = I.eq.tienePulso; if (fila.hidden === con) fila.hidden = !con;
@@ -34027,8 +34047,33 @@ function telonCarga() {   // el telón negro: un div por encima de todo (salvo l
     d.style.cssText = 'position:fixed;inset:0;z-index:9990;opacity:0;pointer-events:none;' +
       'background:radial-gradient(130% 55% at 50% -8%,rgba(90,180,196,.22),rgba(90,180,196,0) 62%),linear-gradient(180deg,#14465a 0%,#0c3040 30%,#071d27 62%,#030c11 86%,#02070a 100%)';
     document.body.appendChild(d);
+    burbujasTelon(d);   // v372
   }
   return CARGA.el;
+}
+// v372 · Las burbujas del telón: posiciones, tamaños y ritmos fijos (sale igual cada vez), animadas solo con la clase «on»
+function burbujasTelon(d) {
+  const st = document.createElement('style');
+  st.textContent = '.tl-b{position:absolute;bottom:0;border-radius:50%;opacity:0;will-change:transform,opacity;' +
+    'background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.9) 0 9%,rgba(210,244,252,.32) 20%,rgba(150,215,232,.06) 52%,rgba(205,245,255,.42) 70%,rgba(255,255,255,0) 75%)}' +
+    '.tl-v{position:absolute;inset:0;will-change:transform}' +
+    '.on .tl-v{animation:tl-vaiven var(--v) ease-in-out infinite alternate}' +
+    '.on .tl-b{animation:tl-sube var(--d) linear var(--r) infinite}' +
+    '@keyframes tl-sube{0%{transform:translateY(12vh) scale(.72);opacity:0}12%{opacity:var(--o)}82%{opacity:var(--o)}100%{transform:translateY(-112vh) scale(1.12);opacity:0}}' +
+    '@keyframes tl-vaiven{from{transform:translateX(calc(var(--a) * -1))}to{transform:translateX(var(--a))}}' +
+    '@media (prefers-reduced-motion:reduce){.tl-v{display:none}}';
+  document.head.appendChild(st);
+  const r = mulberry32(325);
+  for (let k = 0; k < 22; k++) {
+    const v = document.createElement('div'), b = document.createElement('div'), tam = 5 + Math.pow(r(), 1.8) * 25;   // muchas pequeñas, pocas grandes
+    v.className = 'tl-v';
+    v.style.cssText = `--v:${(0.45 + r() * 0.5).toFixed(2)}s;--a:${(2 + r() * 6).toFixed(1)}px`;
+    b.className = 'tl-b';
+    // las grandes suben más deprisa (como en el agua); el retraso negativo hace que al empezar ya haya burbujas a media pantalla
+    b.style.cssText = `left:${(4 + r() * 92).toFixed(1)}%;width:${tam.toFixed(1)}px;height:${tam.toFixed(1)}px;` +
+      `--d:${(1.55 - tam / 45 - r() * 0.3).toFixed(2)}s;--r:${(-r() * 1.2).toFixed(2)}s;--o:${(0.45 + r() * 0.45).toFixed(2)}`;
+    v.appendChild(b); d.appendChild(v);
+  }
 }
 // directo = true: sin fundido ni carga (lo usan las pruebas automáticas)
 function iniciarInmersion(directo) {
@@ -34039,7 +34084,8 @@ function iniciarInmersion(directo) {
   Sonido.alAgua();   // v325: el agua que entra y las burbujas, mientras se funde
   const el = telonCarga(); CARGA.fase = 'cubre';
   el.style.transition = 'opacity .22s ease-in'; el.style.pointerEvents = 'auto';   // el telón ya tapa los toques
-  el.getBoundingClientRect(); el.style.opacity = '1';   // (leer la caja obliga a aplicar la opacidad 0 antes de animar)
+  el.classList.remove('on'); el.getBoundingClientRect(); el.classList.add('on');   // v372: las burbujas, desde el principio
+  el.style.opacity = '1';   // (leer la caja obliga a aplicar la opacidad 0 antes de animar)
   setTimeout(() => entrarEnInmersion(false), 240);
 }
 // Lo llama el bucle en cada fotograma de la carga, con lo que ha tardado en pintarlo. Se da por terminada cuando en
@@ -34054,6 +34100,7 @@ function pasoCarga(ms) {
     if (inm) inm._carga = { ms: total, n: C.n };   // para el informe de rendimiento
     modo = 'inmersion'; C.fase = null;
     const el = C.el; el.style.transition = 'opacity .35s ease-out'; el.style.opacity = '0'; el.style.pointerEvents = 'none';
+    setTimeout(() => { if (!CARGA.fase) el.classList.remove('on'); }, 420);   // v372: acabado el fundido, las burbujas se paran
     if (C.aviso) { C.aviso(); C.aviso = null; }
     return;
   }
@@ -35122,29 +35169,6 @@ spriteEstacion = prfEnv('estación', spriteEstacion); precalentarPecios = prfEnv
 nodosChunk = prfEnv('tramo nuevo', nodosChunk); decorChunk = prfEnv('tramo nuevo', decorChunk);
 vetasCueva = prfEnv('vetas de cueva', vetasCueva); nodosCueva = prfEnv('vetas de cueva', nodosCueva); alijosCueva = prfEnv('vetas de cueva', alijosCueva);
 spriteCons = prfEnv('sprite', spriteCons); spriteFormacion = prfEnv('sprite', spriteFormacion); spriteRecol = prfEnv('sprite', spriteRecol); spriteVeta = prfEnv('sprite', spriteVeta);
-// v356 · Sonidos en el informe: los que se cuentan (no las piezas internas de otros sonidos ni la música, que va aparte)
-const SONIDOS_INTERNOS = new Set(['iniciar', 'ruido', 'fuente', 'filtro', 'ganancia', 'osc', 'montar', 'montarMusica', 'pista', 'sonarPista',
-  'precargarFinal', 'desbloquear', 'apartarMusica', 'actualizarMusica', 'cargarMuestras', 'bucleSinCostura', 'aplanar', 'montarMuelle', 'hacia',
-  'actualizar', 'rafaga', 'golpe', 'chapa', 'blup', 'dienteBroca', 'cargarEfectos', 'fundirEfecto', 'soltarEfectos', 'cargarFijos', 'fijo', 'emisorFin']);
-function sonidoAlInforme(k, a) {
-  const R = RENDIM.inf; if (!R || R.inm !== inm || !inm) return;
-  let nom = k;
-  if (k === 'tono' || k === 'pitidoAlarma') {
-    // quién lo pide: la primera función de la pila que no es del propio Sonido (si lo pide otro sonido, ya cuenta ese)
-    const pila = (new Error().stack || '').split('\n').slice(2);
-    let quien = '?';
-    for (const l of pila) { const m = l.match(/at (?:new )?([\w$.<>]+)/); if (!m || m[1].includes('sonidoAlInforme') || m[1].startsWith('Sonido.')) continue; quien = m[1]; break; }   // (Sonido.…: las envolturas)
-    if (quien.startsWith('Object.')) return;   // lo pide otro sonido (ya cuenta ese)
-    nom = k === 'tono' ? `pitido ${Math.round(a[0])} Hz ${a[2] || 'sine'} (${quien})` : `alarma ${Math.round(a[0])} Hz${a[2] ? ' urgente' : ''} (${quien})`;
-  } else if (k === 'lanzar' || k === 'efecto') nom = `grabación ${a[0]}`;
-  const S = R.snd || (R.snd = {}), y = inm.sub.y, e = S[nom] || (S[nom] = { n: 0, y0: y, y1: y, coc: 0 });
-  e.n++; if (y < e.y0) e.y0 = y; if (y > e.y1) e.y1 = y; if (G.cocito && y > BAL.fondo) e.coc++;
-}
-for (const k of Object.keys(Sonido)) {
-  if (typeof Sonido[k] !== 'function' || SONIDOS_INTERNOS.has(k)) continue;
-  const fn = Sonido[k];
-  Sonido[k] = function (...a) { if (PRF.on) sonidoAlInforme(k, a); return fn.apply(this, a); };
-}
 // v310 · Informe de la inmersión: medias por tramo, los 5 peores fotogramas y los 3 segundos más lentos, y si los tirones
 // caen en zona nueva (bajando por donde aún no habías pasado en esta inmersión) o en zona ya vista. Así se distingue lo que
 // se prepara la primera vez (texturas, mapas, sprites) de lo que cuesta siempre.
@@ -35187,15 +35211,10 @@ function informeRendimientoHTML(ultima) {   // ultima: el de la última inmersi�
   lin.push('PEORES FOTOGRAMAS');
   for (const T of R.tir) { const d = prfTexto(T.x, 3); lin.push(`${Math.round(T.ms)} ms a ${fmt(T.y)} m (${T.nueva ? 'zona nueva' : 'ya vista'}${T.hueco ? ` · hueco ${Math.round(T.hueco)}` : ''}): ${prfTexto(T.v, 4) || '—'}${d ? ` | de ello: ${d}` : ''}${T.ev ? ` | sucesos: ${T.ev.join(', ')}` : ''}`); }
   lin.push('');
-  lin.push('SEGUNDOS MÁS LENTOS');   // (v356: los sonidos, al final)
+  lin.push('SEGUNDOS MÁS LENTOS');
   for (const L of R.lentos) {
     const m = {}; for (const k in L.v) m[k] = L.v[k] / L.n; const d = prfTexto(L.x, 3);
     lin.push(`${Math.round(L.fps)} fps a ${fmt(L.y)} m · ${L.n} fotogramas · juego ${f1(L.ms)} ms y peor ${Math.round(L.peor)}: ${prfTexto(m, 4, true) || '—'}${d ? ` | preparaciones (suma del segundo): ${d}` : ''}${L.ev.length ? ` | sucesos: ${L.ev.join(', ')}` : ''}`);
-  }
-  if (R.snd) {   // v356
-    const L = Object.entries(R.snd).sort((a, b) => b[1].n - a[1].n);
-    lin.push(''); lin.push(`SONIDOS (los que más han sonado; ${L.length} distintos)`);
-    for (const [k, e] of L.slice(0, 30)) lin.push(`${e.n}× ${k} · ${fmt(e.y0)}${e.y1 - e.y0 > 5 ? `–${fmt(e.y1)}` : ''} m${e.coc ? ` · en Cocito ${e.coc}` : ''}`);
   }
   return `<h3 class="inf-rend-tit">Rendimiento de ${ultima ? 'la última inmersión' : 'esta inmersión'} <span>(modo desarrollador)</span></h3><pre class="inf-rend">${escapar(lin.join('\n'))}</pre><div class="acciones inf-rend-acc"><button class="boton" type="button" data-modal="copiarInforme">Copiar informe</button></div>`;
 }
@@ -36212,6 +36231,21 @@ function encajarTextos(raiz = document) {
     const base = parseFloat(getComputedStyle(e).fontSize); let t = base;
     e.style.letterSpacing = '0';
     while (e.scrollWidth > e.clientWidth && t > base * 0.78) { t -= 0.5; e.style.fontSize = t + 'px'; }
+  }
+  encajarBotones(raiz);   // v371
+}
+const ENCAJAR_BOTON = '.boton.ancho:not(.grande), .reg-tabs .subtab > span, .pag-est';   // (+ el nombre de la estación en Registro › Diario)
+const RANGO_BOTON = document.createRange();
+function encajarBotones(raiz) {
+  for (const e of raiz.querySelectorAll(ENCAJAR_BOTON)) {
+    e.style.fontSize = ''; e.style.letterSpacing = '';
+    if (!e.offsetParent) continue;
+    const cs = getComputedStyle(e), sitio = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const ancho = () => { RANGO_BOTON.selectNodeContents(e); return RANGO_BOTON.getBoundingClientRect().width; };
+    if (ancho() <= sitio - 1) continue;   // (1 px de margen: medio píxel de más ya corta o pinta el «…»)
+    const base = parseFloat(cs.fontSize); let t = base;
+    e.style.letterSpacing = '0';
+    while (ancho() > sitio - 1 && t > base * 0.78) { t -= 0.5; e.style.fontSize = t + 'px'; }
   }
 }
 addEventListener('resize', () => { clearTimeout(encajarTextos.t); encajarTextos.t = setTimeout(() => { if (document.getElementById('panel')) encajarTextos(); }, 200); });
