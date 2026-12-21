@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v452</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v453</span></p>
     </div>
   </div>
 
@@ -11578,10 +11578,20 @@ const GEO_PARED = {
     });
   }
 };
+const GRANO_P = new Map();   // v453: los patrones de grano ya pintados ('roca|tamaño|densidad' → patrón)
 function granoP(g, w, h, z, rng, R) {
-  const n = Math.min(7000, (w * h) / 110 | 0), s = Math.max(1, R * 0.045);
-  g.fillStyle = rgbP(z.osc, 0.35); g.beginPath(); for (let k = 0; k < n; k++) g.rect(rng() * w, rng() * h, s, s); g.fill();
-  g.fillStyle = rgbP(z.cla, 0.22); g.beginPath(); for (let k = 0; k < n * 0.6; k++) g.rect(rng() * w, rng() * h, s, s); g.fill();
+  const s = Math.round(Math.max(1, R * 0.045) * 4) / 4, d0 = Math.min(1, 7000 * 110 / (w * h));   // d0: la densidad de antes (con su tope)
+  const dens = d0 > 0.85 ? 1 : d0 > 0.6 ? 0.72 : d0 > 0.42 ? 0.5 : 0.35, clave = z.id + '|' + s + '|' + dens;
+  let pat = GRANO_P.get(clave);
+  if (!pat) {
+    const L = 256, cv = document.createElement('canvas'); cv.width = cv.height = L;
+    const c = cv.getContext('2d'), r = mulberry32(hash2(z.base[0] * 7 + z.base[1], s * 40 + dens * 100)), n = (L * L / 110) * dens | 0;
+    c.fillStyle = rgbP(z.osc, 0.35); c.beginPath(); for (let k = 0; k < n; k++) c.rect(r() * L, r() * L, s, s); c.fill();
+    c.fillStyle = rgbP(z.cla, 0.22); c.beginPath(); for (let k = 0; k < n * 0.6; k++) c.rect(r() * L, r() * L, s, s); c.fill();
+    pat = g.createPattern(cv, 'repeat'); GRANO_P.set(clave, pat);
+  }
+  const dx = rng() * 256 | 0, dy = rng() * 256 | 0;
+  pat.setTransform(new DOMMatrix([1, 0, 0, 1, -dx, -dy])); g.fillStyle = pat; g.fillRect(0, 0, w, h);   // sin save(): bajo el recorte de la roca, guardar el estado cuesta
 }
 function cantosP(g, X, Y, borde, R) {   // luz en lo que mira hacia arriba, sombra bajo los salientes
   for (let k = 1; k < borde.length; k++) {
@@ -35761,7 +35771,7 @@ function pasoCarga(ms) {
 // dibujarParedes: las visibles y una fila por encima y dos por debajo, con el borde tallado de su cueva antes.
 function obraParedCarga(hasta) {
   if (PARED.vR == null) return;
-  for (let i = Math.max(0, PARED.vi0 - 1); i <= PARED.vi1 + 2; i++) {
+  for (let i = Math.max(0, PARED.vi0 - 1); i <= PARED.vi1 + 4; i++) {   // v453: + 4 (antes + 2)
     if (i * PARED.TES >= PARED.vF) continue;
     for (const lado of [-1, 1]) {
       if (performance.now() > hasta) return;
