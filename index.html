@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v453</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v455</span></p>
     </div>
   </div>
 
@@ -10888,9 +10888,11 @@ function desplegarBaliza(e) {
    - En combate contra un jefe no hay «Guardar y salir»; si la app se cierra en uno, al volver el jefe empieza de cero
      (no se guarda el jefe: vuelve a salir al estar en su franja). No se guarda nunca en el tutorial, en el derrumbe
      del final, ni subiendo el cabo de un rescate; el contenido descargable puede añadir sus propios casos
-     (SUSPENSION.bloqueos). En Unity: un archivo aparte (JsonUtility) que se borra al cargarlo. */
+     (SUSPENSION.bloqueos). En Unity: un archivo aparte (JsonUtility) que se borra al cargarlo.
+   v454: el contenido descargable también puede marcar sus propios combates (SUSPENSION.combate: sin botón en la pausa,
+   sí guardado automático, como un jefe) y guardar su parte de la inmersión (SUSPENSION.extra → S.x). */
 const CLAVE_SUSP = CLAVE + '-inmersion';
-const SUSPENSION = { bloqueos: [], auto: false };
+const SUSPENSION = { bloqueos: [], combate: [], extra: [], auto: false };   // v454: combate y extra
 const CAMPOS_SUSP = ['casco', 'temp', 'co2', 'o2', 'blindaje', 'bateria', 'estres', 'estresInicio', 'carga', 'kg', 't', 'profMax', 'luces', 'ventral',
   'calorActivo', 'calefOff', 'zeolita', 'probFallo', 'sobrecarga', 'flags', 'muestreo', 'balizas', 'escaneados', 'escaneo', 'contenedores', 'pruebaCasco',
   'paginas', 'balizasStock', 'bengalasStock', 'hidratoStock', 'velasStock', 'velaT', 'moduloABordo', 'fondeoABordo', 'cestasABordo', 'recolABordo',
@@ -10903,14 +10905,15 @@ function motivoNoSuspender(I, manual) {
   if (!I || I.prueba || TUTO.activo) return TR("Ahora no se puede salir: termina lo que estás haciendo");
   if (I.derrumbe || I.llevaCabo || I.sosSube || (I.roce && I.roce.fase) || (I.jefe && I.jefe.id === 'abismo' && I.jefe.estado !== 'llega')) return TR("Ahora no se puede salir: termina lo que estás haciendo");
   for (const f of SUSPENSION.bloqueos) { try { if (f(I)) return TR("Ahora no se puede salir: termina lo que estás haciendo"); } catch (e) { } }
-  if (manual && I.jefe) return TR("En pleno combate no puedes salir");
+  if (manual && (I.jefe || SUSPENSION.combate.some(f => { try { return f(I); } catch (e) { return false; } }))) return TR("En pleno combate no puedes salir");
   return '';
 }
 function guardarSuspension() {
   const I = inm; if (!I) return false;
   const c = {}; for (const k of CAMPOS_SUSP) if (I[k] !== undefined) c[k] = I[k];
   const s = I.sub, acop = modo === 'acoplado' && typeof estAbierta === 'string' && ESTACIONES[estAbierta] ? estAbierta : null;
-  const S = { v: 1, firma: firmaPartida(), fecha: Date.now(), c, sub: { x: s.x, y: s.y, derecha: s.derecha, lastre: s.lastre }, acoplado: acop };
+  const x = {}; for (const f of SUSPENSION.extra) { try { Object.assign(x, f(I)); } catch (e) { } }   // v454: lo del contenido descargable
+  const S = { v: 1, firma: firmaPartida(), fecha: Date.now(), c, sub: { x: s.x, y: s.y, derecha: s.derecha, lastre: s.lastre }, acoplado: acop, x };
   try { guardar(); localStorage.setItem(CLAVE_SUSP, JSON.stringify(S)); return true; } catch (e) { return false; }
 }
 function leerSuspension() {
@@ -11920,6 +11923,7 @@ function hornearPared(lado, i, R) {
   cantosP(g, X, Y, borde, R);
   sedimentoP(g, X, Y, borde, R, y0);
   vidaP(g, X, Y, R, i);
+  tapizF(g, y0, y1, y => X(visibleU(Math.max(0, y))) + 1, Y, R, hash2(G.semilla + 7331 + lado, i), y => mascaraP(y) >= 0.5);   // v455
   bordesCuevaP(g, X, Y, R, lado, y0, y1);   // v289
   // Que la pared conserve el tono de siempre a cada profundidad (más oscura al bajar): se oscurece la tesela entera
   // hasta la luminosidad del color de roca de esa profundidad (BAL.agua.coloresRoca)
@@ -12361,6 +12365,11 @@ function render(dt) {
   const fondoR = fondoReal(), y0 = Math.max(0, yTop), y1 = Math.min(fondoR, yBot), paso = Math.max(0.8, 6 / E);
   const sueloFosa = !inm.derrumbe && fondoR === BAL.fondo && yBot > fondoR - 8;   // v352: el fondo, con su sedimento
   if (sueloFosa) dibujarFondoFosa(sx, sy, E);   // (antes que las paredes: su pie tapa los extremos del sedimento)
+  const decorVis = [];   // v455: la vida de las paredes; lo que nace de la roca, antes que la pared (nunca se ve a través)
+  { const tamD = BAL.spawn.tamChunk;
+    for (let cI = Math.floor(Math.max(0, yTop - 5) / tamD); cI <= Math.floor((yBot + 5) / tamD); cI++)
+      for (const d of decorChunk(cI)) if (d.y > yTop - 5 && d.y < yBot + 5) { decorVis.push(d); if (!DECOR_ID[d.tipo] || !DECOR_ID[d.tipo].delante) dibujarDecor(d, sx, sy, E, I.t); } }
+  prf('decorado');
   if (y1 > y0) dibujarParedes(sx, sy, E, y0, y1, fondoR);   // v279: sin la pared lejana
   if (sueloFosa) brumaFondo(sx, sy, E);
   else if (yBot > fondoR) {
@@ -12397,11 +12406,9 @@ function render(dt) {
     ctx.restore();
   }
   prf('cuevas');   // v309
-  // Vida fija en las paredes (solo decoración): se pinta antes que los recursos para que estos destaquen
-  const decorVis = [];
-  { const tamD = BAL.spawn.tamChunk;
-    for (let cI = Math.floor(Math.max(0, yTop - 5) / tamD); cI <= Math.floor((yBot + 5) / tamD); cI++)
-      for (const d of decorChunk(cI)) if (d.y > yTop - 5 && d.y < yBot + 5) { dibujarDecor(d, sx, sy, E, I.t); decorVis.push(d); } }
+  // Vida fija en las paredes (solo decoración): se pinta antes que los recursos para que estos destaquen.
+  // v455: aquí solo lo pequeño que se apoya en la roca (lo demás va detrás de la pared, más arriba)
+  for (const d of decorVis) { const D = DECOR_ID[d.tipo]; if (D && D.delante) dibujarDecor(d, sx, sy, E, I.t); }
   // Repisas de los campos de fumarolas: chimeneas, gusanos y gambas
   for (const m of Fosa.mesetas()) if (m.y > yTop - 20 && m.y < yBot + 20) { if (m.hidro) dibujarHidro(m, sx, sy, E, I.t); else if (m.llanura) { if (!mesetaConBallena(m)) dibujarLlanura(m, sx, sy, E, I.t); } else if (m.pdi) dibujarPdiRepisa(m, sx, sy, E, I.t); else if (m.restos) dibujarRestos(m, sx, sy, E, I.t); else if (m.salmuera) dibujarSalmuera(m, sx, sy, E, I.t); }
   dibujarCocito(sx, sy, E, yTop, yBot, I.t);   // el suelo de la cavidad de debajo del fondo, si está abierta
@@ -15679,7 +15686,328 @@ function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w
    Batial; y cada vez menos vida hasta la Fosa, casi desnuda. Colores apagados a propósito: los recursos
    recolectables tienen que destacar más que la decoración. Se coloca por tramos con la semilla de la fosa.
    Cada organismo se dibuja creciendo hacia arriba (y negativa) desde su base, y se inclina hacia el agua. */
-const DENS_DECOR = [[0, 18], [200, 14], [1000, 9], [4000, 4.5], [6000, 2.2], [11000, 1.5]];   // organismos por pared y tramo de 50 m
+/* =====================================================================
+   FLORA NUEVA DE LAS PAREDES (v455, pedido del autor, 21-12-2026; muestras aprobadas)
+   Mismo formato que DECOR: cada especie se dibuja hacia arriba desde su base (0,0), en metros × T.
+   dib(c, T, t, v, y): T tamaño, t tiempo (para lo que se mece), v azar propio (0–1), y profundidad.
+   Todas son especies reales (pilar de la fauna real, GDD 10.1).
+   ===================================================================== */
+const rndF = v => { let a = (v * 1e9) | 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+const lerpF = (a, b, k) => a + (b - a) * k;
+const mezclaF = (a, b, k) => `rgb(${lerpF(a[0], b[0], k) | 0},${lerpF(a[1], b[1], k) | 0},${lerpF(a[2], b[2], k) | 0})`;
+// Ramas en un plano (abanico): devuelve los segmentos [x0, y0, x1, y1, nivel] y las puntas
+function ramasF(x, y, ang, len, prof, abre, rnd, segs, puntas, nivel = 0, curva = 0.25) {
+  const a2 = ang + (rnd() - 0.5) * curva, x2 = x + Math.cos(a2) * len, y2 = y + Math.sin(a2) * len;
+  segs.push([x, y, x2, y2, nivel]);
+  if (prof <= 0) { puntas.push([x2, y2, a2]); return; }
+  const n = rnd() < 0.25 ? 3 : 2;
+  for (let k = 0; k < n; k++) { const off = n === 2 ? (k ? 1 : -1) : (k - 1); ramasF(x2, y2, a2 + off * abre * (0.6 + rnd() * 0.5), len * (0.7 + rnd() * 0.15), prof - 1, abre, rnd, segs, puntas, nivel + 1, curva); }
+}
+function trazarSegs(c, segs, ancho, color, nMax) {   // de la base (gruesa, color 0) a las puntas (fina, color 1)
+  c.lineCap = 'round';
+  for (let lv = 0; lv <= nMax; lv++) {
+    c.beginPath(); let hay = false;
+    for (const s of segs) if (s[4] === lv) { c.moveTo(s[0], s[1]); c.lineTo(s[2], s[3]); hay = true; }
+    if (!hay) continue;
+    c.lineWidth = ancho * Math.pow(0.72, lv); c.strokeStyle = color(lv / Math.max(1, nMax)); c.stroke();
+  }
+}
+// Esponja de tubos: cojín pegado a la roca y dedos que se curvan hacia arriba (v455). col = [sombra, luz, medio, ósculo claro, puntos]
+function tubosEsponja(c, T, v, col, nMin, nMax, ancho) {
+  const rnd = rndF(v), n = nMin + Math.floor(v * (nMax - nMin + 1));
+  const cuerpo = (path) => { const g = c.createLinearGradient(-0.3 * T, 0, 0.3 * T, -0.6 * T); g.addColorStop(0, col[0]); g.addColorStop(0.5, col[1]); g.addColorStop(1, col[2]); c.fillStyle = g; c.fill(path); };
+  const base = new Path2D(); base.ellipse(0, -0.02 * T, 0.24 * T, 0.1 * T, 0, 0, 6.283); cuerpo(base);
+  const tubos = [];
+  for (let k = 0; k < n; k++) {
+    const x0 = (k - (n - 1) / 2) * 0.13 * T, h = (0.45 + rnd() * 0.4) * T, w = (ancho + rnd() * 0.025) * T, lean = (k - (n - 1) / 2) * 0.12 + (rnd() - 0.5) * 0.1;
+    const xt = x0 + Math.sin(lean) * h * 0.6, yt = -h, cx1 = x0 + Math.sin(lean) * h * 0.1, cy1 = -h * 0.45;
+    const p = new Path2D(); p.moveTo(x0 - w * 1.25, -0.02 * T); p.quadraticCurveTo(cx1 - w * 1.05, cy1, xt - w, yt + w * 0.3);
+    p.quadraticCurveTo(xt, yt - w * 0.55, xt + w, yt + w * 0.3); p.quadraticCurveTo(cx1 + w * 1.05, cy1, x0 + w * 1.25, -0.02 * T); p.closePath();
+    cuerpo(p); tubos.push([p, xt, yt, w, x0, h]);
+  }
+  for (const [p, xt, yt, w, x0, h] of tubos) {
+    c.save(); c.clip(p);
+    c.fillStyle = 'rgba(255,250,220,.28)'; c.fillRect(xt - w * 0.5, yt, w * 0.35, h);   // brillo en un lado
+    c.fillStyle = col[4]; c.beginPath(); for (let q = 0; q < 14; q++) { const yy = yt + rnd() * h, xx = lerpF(x0, xt, yy / yt) + (rnd() - 0.5) * w * 1.6; c.moveTo(xx + 0.008 * T, yy); c.arc(xx, yy, 0.008 * T, 0, 6.283); } c.fill();
+    c.restore();
+    c.fillStyle = col[3]; c.beginPath(); c.ellipse(xt, yt + w * 0.1, w * 0.9, w * 0.35, 0, 0, 6.283); c.fill();
+    c.fillStyle = 'rgba(30,20,8,.85)'; c.beginPath(); c.ellipse(xt, yt + w * 0.12, w * 0.5, w * 0.17, 0, 0, 6.283); c.fill();
+  }
+}
+const FLORA = [
+  // ---------------- FÓTICA (0–200 m): mucho color ----------------
+  { id: 'gorgoniaRoja', n: 'Gorgonia roja', sci: 'Paramuricea clavata', desde: 10, hasta: 200, peso: 3.5, tam: [1.3, 2.2], incl: [0.25, 0.7], anim: true, normal: 0.55,
+    dib(c, T, t, v) {   // abanico púrpura a rojo; la mitad de las colonias con las puntas amarillas (como en el Mediterráneo)
+      const rnd = rndF(v), segs = [], puntas = [], amar = v > 0.5;
+      c.save(); c.rotate(Math.sin(t * 0.55 + v * 6) * 0.035);
+      ramasF(0, 0, -Math.PI / 2, 0.24 * T, 5, 0.36, rnd, segs, puntas, 0, 0.3);
+      const base = [110, 28, 52], medio = [178, 36, 44], punta = amar ? [236, 196, 52] : [204, 52, 58];
+      trazarSegs(c, segs, 0.075 * T, k => k < 0.6 ? mezclaF(base, medio, k / 0.6) : mezclaF(medio, punta, (k - 0.6) / 0.4), 6);
+      c.fillStyle = amar ? 'rgba(255,226,120,.85)' : 'rgba(255,150,150,.7)';
+      c.beginPath(); for (const s of segs) if (s[4] >= 3) for (let q = 0.25; q < 1; q += 0.35) { const x = lerpF(s[0], s[2], q), y = lerpF(s[1], s[3], q); c.moveTo(x + 0.018 * T, y); c.arc(x, y, 0.018 * T, 0, 6.283); } c.fill();
+      c.fillStyle = '#4a1a22'; c.beginPath(); c.ellipse(0, 0, 0.07 * T, 0.03 * T, 0, 0, 6.283); c.fill();
+      c.restore();
+    } },
+  { id: 'anemonaJoya', n: 'Anémona joya', sci: 'Corynactis viridis', desde: 3, hasta: 80, peso: 3, tam: [0.6, 1.0], incl: [0.2, 0.7], fija: true, normal: 0.85,
+    dib(c, T, t, v) {   // colonia de pólipos pequeños de un mismo color vivo; tentáculos con la punta en bola
+      const rnd = rndF(v), PAL = [[236, 90, 160], [120, 210, 110], [250, 140, 60], [170, 100, 220], [240, 220, 120]], col = PAL[Math.floor(v * PAL.length) % PAL.length];
+      const n = 7 + Math.floor(rnd() * 6);
+      for (let k = 0; k < n; k++) {
+        const x = (rnd() - 0.5) * 0.9 * T, y = -rnd() * 0.25 * T - 0.04 * T, r = (0.06 + rnd() * 0.045) * T, var_ = 0.8 + rnd() * 0.35;
+        const cc = [Math.min(255, col[0] * var_), Math.min(255, col[1] * var_), Math.min(255, col[2] * var_)];
+        c.fillStyle = mezclaF(cc, [40, 20, 30], 0.35); c.beginPath(); c.ellipse(x, y + r * 0.6, r * 0.55, r * 0.7, 0, 0, 6.283); c.fill();   // columna
+        c.fillStyle = mezclaF(cc, [255, 255, 255], 0.1); c.beginPath(); c.ellipse(x, y, r, r * 0.45, 0, 0, 6.283); c.fill();   // disco
+        c.fillStyle = mezclaF(cc, [255, 255, 255], 0.65); c.beginPath();
+        for (let q = 0; q < 10; q++) { const a = q / 10 * 6.283, tx = x + Math.cos(a) * r * 0.95, ty = y + Math.sin(a) * r * 0.42; c.moveTo(tx + r * 0.16, ty); c.arc(tx, ty, r * 0.16, 0, 6.283); }
+        c.fill();
+        c.fillStyle = mezclaF(cc, [60, 20, 30], 0.5); c.beginPath(); c.ellipse(x, y, r * 0.22, r * 0.1, 0, 0, 6.283); c.fill();   // boca
+      }
+    } },
+  { id: 'esponjaAmarilla', n: 'Esponja tubo amarilla', sci: 'Aplysina aerophoba', desde: 2, hasta: 60, peso: 3, tam: [0.8, 1.3], incl: [0, 0], fija: true, normal: 0.45,
+    dib(c, T, t, v) {   // amarillo limón (al aire se vuelve azul: aquí, sana)
+      tubosEsponja(c, T, v, ['#a3800e', '#efcf32', '#d6b222', '#e6c62a', 'rgba(120,88,8,.4)'], 2, 4, 0.06);
+    } },
+  { id: 'esponja', n: 'Esponja tubo (mejorada)', sci: 'Demospongiae', desde: 60, hasta: 1100, peso: 2.5, tam: [0.9, 1.4], incl: [0, 0], fija: true, normal: 0.35, mejora: true,
+    dib(c, T, t, v, y) {   // la esponja de tubos de siempre, con el mismo dibujo nuevo: naranja arriba, ocre y pálida al bajar
+      const k = Math.min(1, Math.max(0, ((y || 0) - 60) / 600));
+      const mix = (a, b) => mezclaF(a, b, k);
+      tubosEsponja(c, T, v, [mix([140, 70, 22], [110, 98, 76]), mix([226, 130, 52], [196, 182, 150]), mix([190, 104, 40], [160, 148, 120]), mix([214, 120, 46], [184, 170, 140]), 'rgba(80,40,10,.35)'], 1, 3, 0.07);
+    } },
+  { id: 'coralBlando', n: 'Coral blando', sci: 'Alcyonium palmatum', desde: 15, hasta: 200, peso: 2.5, tam: [0.9, 1.4], incl: [0, 0], anim: true, normal: 0.4,
+    dib(c, T, t, v) {   // «mano de muerto»: tronco carnoso que se reparte en lóbulos gruesos e irregulares; los pólipos blancos lo cubren de pelusa al abrirse
+      const naranja = v < 0.55, C0 = naranja ? [170, 70, 32] : [170, 152, 144], C1 = naranja ? [238, 136, 76] : [240, 230, 222], rnd = rndF(v), ab = 0.5 + 0.5 * Math.sin(t * 0.4 + v * 9);
+      const lob = [];   // [x0, y0, x1, y1, ancho]
+      const brota = (x, y, a, l, w, n) => { const a2 = a + (rnd() - 0.5) * 0.35, x2 = x + Math.cos(a2) * l, y2 = y + Math.sin(a2) * l; lob.push([x, y, x2, y2, w]);
+        if (n <= 0) return; const k = lob.length === 1 ? 3 : rnd() < 0.3 ? 1 : 2; for (let q = 0; q < k; q++) brota(x2, y2, a2 + (k === 1 ? (rnd() - 0.5) * 0.6 : (k === 3 ? (q - 1) * (0.55 + rnd() * 0.2) : (q ? 1 : -1) * (0.45 + rnd() * 0.35))), l * (0.75 + rnd() * 0.25), w * (0.74 + rnd() * 0.12), n - 1); };
+      brota(0, 0, -Math.PI / 2, 0.2 * T, 0.22 * T, 2 + (v > 0.3 ? 1 : 0));
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const [x0, y0, x1, y1, w] of lob) { c.strokeStyle = mezclaF(C0, C1, 0.45); c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); }
+      for (const [x0, y0, x1, y1, w] of lob) { c.strokeStyle = mezclaF(C0, C1, 0.85); c.lineWidth = w * 0.45; c.beginPath(); c.moveTo(x0 - w * 0.15, y0); c.lineTo(x1 - w * 0.15, y1); c.stroke(); }   // la cara con luz
+      // pólipos: estrellitas blancas por toda la superficie (más grandes cuando están abiertos)
+      c.strokeStyle = `rgba(255,250,242,${0.35 + 0.55 * ab})`; c.lineWidth = 0.006 * T; c.beginPath();
+      for (const [x0, y0, x1, y1, w] of lob) for (let q = 0; q < 7; q++) { const f = rnd(), px = lerpF(x0, x1, f) + (rnd() - 0.5) * w * 0.8, py = lerpF(y0, y1, f) + (rnd() - 0.5) * w * 0.5, r = 0.022 * T * ab;
+        for (let e = 0; e < 8; e++) { const aa = e / 8 * 6.283; c.moveTo(px, py); c.lineTo(px + Math.cos(aa) * r, py + Math.sin(aa) * r); } }
+      c.stroke();
+    } },
+  { id: 'plumero', n: 'Gusano plumero', sci: 'Sabella spallanzanii', desde: 2, hasta: 40, peso: 2, tam: [1.15, 1.75], incl: [0.3, 0.8], anim: true, normal: 0.5,
+    dib(c, T, t, v) {   // tubo de cuero y corona en espiral de penachos rayados; se esconde de vez en cuando
+      const sale = t == null ? 1 : Math.min(1, Math.max(0.1, 1.6 * Math.sin(t * 0.13 + v * 20) + 0.9));   // (en la imagen, siempre fuera)
+      c.strokeStyle = '#7b6a55'; c.lineCap = 'round'; c.lineWidth = 0.07 * T; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(0.08 * T, -0.35 * T, 0, -0.62 * T); c.stroke();
+      c.strokeStyle = 'rgba(40,30,20,.35)'; c.lineWidth = 0.02 * T; c.beginPath(); for (let y = -0.08; y > -0.6; y -= 0.07) { c.moveTo(-0.035 * T, y * T); c.lineTo(0.04 * T, y * T - 0.015 * T); } c.stroke();
+      const cx = 0, cy = -0.62 * T, R = 0.48 * T * sale, bandas = v < 0.5 ? ['#f1e3cf', '#c4562e'] : ['#efe8f4', '#8a4fa0'];
+      for (let k = 0; k < 24; k++) {   // espiral: cada radiolo sale con un ángulo y una altura que crecen
+        const a = -Math.PI / 2 + (k / 23 - 0.5) * 3.0 + Math.sin(t * 0.7 + k * 0.3) * 0.05, l = R * (0.7 + 0.3 * Math.sin(k * 0.5)), y0 = cy - (k % 12) * 0.006 * T * sale;
+        for (let b = 0; b < 4; b++) {
+          c.strokeStyle = bandas[b % 2]; c.lineWidth = 0.02 * T;
+          c.beginPath(); c.moveTo(cx + Math.cos(a) * l * b / 4, y0 + Math.sin(a) * l * b / 4); c.lineTo(cx + Math.cos(a) * l * (b + 1) / 4, y0 + Math.sin(a) * l * (b + 1) / 4); c.stroke();
+        }
+      }
+    } },
+  { id: 'falsoCoral', n: 'Falso coral', sci: 'Myriapora truncata', desde: 10, hasta: 150, peso: 2, tam: [0.6, 1.0], incl: [0.2, 0.6], fija: true, normal: 0.5,
+    dib(c, T, t, v) {   // briozoo naranja de ramas romas (cortadas, como su nombre)
+      const rnd = rndF(v), segs = [], puntas = [];
+      ramasF(0, 0, -Math.PI / 2, 0.22 * T, 3, 0.5, rnd, segs, puntas, 0, 0.4);
+      trazarSegs(c, segs, 0.1 * T, k => mezclaF([200, 80, 40], [246, 128, 70], k), 4);
+      c.fillStyle = '#b5532a'; c.beginPath(); for (const [x, y] of puntas) { c.moveTo(x + 0.03 * T, y); c.arc(x, y, 0.03 * T, 0, 6.283); } c.fill();
+      c.fillStyle = 'rgba(110,40,20,.5)'; c.beginPath(); for (const s of segs) for (let q = 0.2; q < 1; q += 0.3) { const x = lerpF(s[0], s[2], q) + (rnd() - 0.5) * 0.02 * T, y = lerpF(s[1], s[3], q); c.moveTo(x + 0.007 * T, y); c.arc(x, y, 0.007 * T, 0, 6.283); } c.fill();
+    } },
+  { id: 'ascidia', n: 'Ascidia bombilla', sci: 'Clavelina lepadiformis', desde: 2, hasta: 50, peso: 2, tam: [0.5, 0.8], incl: [0.2, 0.6], fija: true, normal: 0.6,
+    dib(c, T, t, v) {   // racimo de tubitos transparentes con las líneas blancas (o amarillas) que parecen un filamento
+      const rnd = rndF(v), lin = v < 0.6 ? 'rgba(255,255,255,.9)' : 'rgba(255,225,90,.9)', n = 5 + Math.floor(rnd() * 5);
+      for (let k = 0; k < n; k++) {
+        const x = (k - (n - 1) / 2) * 0.1 * T, h = (0.3 + rnd() * 0.25) * T, w = 0.04 * T, inc = (rnd() - 0.5) * 0.4;
+        c.save(); c.translate(x, 0); c.rotate(inc);
+        c.fillStyle = 'rgba(190,225,230,.22)'; c.beginPath(); c.ellipse(0, -h * 0.55, w, h * 0.55, 0, 0, 6.283); c.fill();
+        c.strokeStyle = 'rgba(220,240,245,.45)'; c.lineWidth = 0.006 * T; c.stroke();
+        c.strokeStyle = lin; c.lineWidth = 0.008 * T; c.beginPath(); c.ellipse(0, -h * 0.92, w * 0.8, w * 0.3, 0, 0, 6.283); c.moveTo(-w * 0.55, -h * 0.9); c.lineTo(-w * 0.45, -h * 0.35); c.moveTo(w * 0.55, -h * 0.9); c.lineTo(w * 0.45, -h * 0.35); c.stroke();
+        c.restore();
+      }
+    } },
+  { id: 'laminaria', n: 'Laminaria (mejorada)', sci: 'Laminaria hyperborea', desde: 2, hasta: 40, peso: 4, tam: [1.8, 3.0], incl: [0, 0], anim: true, normal: 0.3, mejora: true,
+    dib(c, T, t, v) {   // kelp: raíces (hapterios) agarradas a la roca, estipe rígido y una lámina dorada partida en tiras que se mecen
+      const rnd = rndF(v);
+      c.strokeStyle = '#4a3a1c'; c.lineCap = 'round'; c.lineWidth = 0.018 * T; c.beginPath();   // hapterios
+      for (let k = 0; k < 7; k++) { const a = Math.PI * (0.15 + k / 6 * 0.7); c.moveTo(0, -0.05 * T); c.quadraticCurveTo(Math.cos(a) * 0.08 * T, -0.02 * T, Math.cos(a) * 0.13 * T, 0.01 * T); } c.stroke();
+      const sw = Math.sin(t * 0.8 + v * 6), ex = sw * 0.05 * T, ey = -0.45 * T;
+      const ge = c.createLinearGradient(-0.03 * T, 0, 0.03 * T, 0); ge.addColorStop(0, '#4b3b1a'); ge.addColorStop(0.5, '#86703a'); ge.addColorStop(1, '#4b3b1a');
+      c.strokeStyle = ge; c.lineWidth = 0.045 * T; c.beginPath(); c.moveTo(0, -0.04 * T); c.quadraticCurveTo(0.02 * T, -0.25 * T, ex, ey); c.stroke();   // estipe
+      const n = 4 + Math.floor(rnd() * 3);
+      // la base de la lámina: un abanico ancho del que salen las tiras
+      c.fillStyle = '#6b5424'; c.beginPath(); c.moveTo(ex - 0.03 * T, ey + 0.02 * T); c.quadraticCurveTo(ex - 0.2 * T, ey - 0.12 * T, ex - 0.17 * T, ey - 0.2 * T); c.lineTo(ex + 0.17 * T, ey - 0.2 * T); c.quadraticCurveTo(ex + 0.2 * T, ey - 0.12 * T, ex + 0.03 * T, ey + 0.02 * T); c.closePath(); c.fill();
+      for (let k = 0; k < n; k++) {   // tiras anchas como cintas, con la punta redondeada y caída
+        const f = (k - (n - 1) / 2) / n, l = (0.5 + rnd() * 0.25) * T, s1 = Math.sin(t * 0.9 + k * 0.9 + v * 5) * 0.1 * T;
+        const bx = ex + f * 0.32 * T, by = ey - 0.17 * T, x1 = bx + f * 0.35 * T + s1 * 0.4, y1 = by - l * 0.5, x2 = bx + f * 0.6 * T + s1 + 0.08 * T * Math.sign(f || 1), y2 = by - l * 0.9, w = (0.07 + rnd() * 0.03) * T;
+        const g = c.createLinearGradient(bx, by, x2, y2); g.addColorStop(0, '#6b5424'); g.addColorStop(0.6, '#9a7c34'); g.addColorStop(1, 'rgba(184,154,78,.9)');
+        c.fillStyle = g; c.beginPath(); c.moveTo(bx - w * 0.8, by); c.quadraticCurveTo(x1 - w, y1, x2 - w * 0.6, y2); c.quadraticCurveTo(x2, y2 - w * 0.9, x2 + w * 0.6, y2); c.quadraticCurveTo(x1 + w, y1, bx + w * 0.8, by); c.closePath(); c.fill();
+        c.strokeStyle = 'rgba(220,200,130,.3)'; c.lineWidth = 0.008 * T; c.beginPath(); c.moveTo(bx - w * 0.3, by); c.quadraticCurveTo(x1 - w * 0.4, y1, x2 - w * 0.3, y2); c.stroke();   // brillo a lo largo
+      }
+    } },
+  { id: 'algaRoja', n: 'Alga roja (mejorada)', sci: 'Plocamium cartilagineum', desde: 2, hasta: 110, peso: 3, tam: [0.9, 1.4], incl: [0, 0], anim: true, normal: 0.45, mejora: true,
+    dib(c, T, t, v) {   // mata de frondes rojas muy ramificadas, más claras y translúcidas en las puntas
+      const rnd = rndF(v), segs = [], puntas = [];
+      c.save(); c.rotate(Math.sin(t * 1.0 + v * 7) * 0.04);
+      for (let k = -1; k <= 1; k++) ramasF(k * 0.04 * T, 0, -Math.PI / 2 + k * 0.35, 0.18 * T, 4, 0.42, rnd, segs, puntas, 0, 0.45);
+      trazarSegs(c, segs, 0.05 * T, q => mezclaF([110, 20, 34], [224, 74, 86], q), 5);
+      c.fillStyle = 'rgba(255,140,150,.55)'; c.beginPath(); for (const [x, y] of puntas) { c.moveTo(x + 0.014 * T, y); c.arc(x, y, 0.014 * T, 0, 6.283); } c.fill();
+      c.restore();
+    } },
+  { id: 'anemona', n: 'Anémona (mejorada)', sci: 'Actiniaria', desde: 3, hasta: 9000, peso: 2, tam: [0.55, 0.95], incl: [0, 0], anim: true, normal: 0.5, mejora: true,
+    dib(c, T, t, v, y) {   // columna con brillo, disco y corona de tentáculos con la punta clara; roja o naranja arriba, pálida en lo hondo
+      const k = Math.min(1, Math.max(0, ((y || 0) - 60) / 500)), arriba = v < 0.5 ? [196, 52, 48] : [232, 128, 64], C = mezclaF(arriba, [222, 204, 190], k).match(/\d+/g).map(Number);
+      const g = c.createLinearGradient(-0.13 * T, 0, 0.13 * T, 0); g.addColorStop(0, mezclaF(C, [0, 0, 0], 0.35)); g.addColorStop(0.45, mezclaF(C, [255, 255, 255], 0.15)); g.addColorStop(1, mezclaF(C, [0, 0, 0], 0.4));
+      c.fillStyle = g; c.beginPath(); c.moveTo(-0.15 * T, 0); c.quadraticCurveTo(-0.15 * T, -0.2 * T, -0.11 * T, -0.34 * T); c.lineTo(0.11 * T, -0.34 * T); c.quadraticCurveTo(0.15 * T, -0.2 * T, 0.15 * T, 0); c.closePath(); c.fill();
+      c.fillStyle = mezclaF(C, [255, 255, 255], 0.25); c.beginPath(); c.ellipse(0, -0.34 * T, 0.13 * T, 0.04 * T, 0, 0, 6.283); c.fill();
+      c.lineCap = 'round';
+      for (let q = 0; q < 16; q++) { const a = -Math.PI / 2 + (q - 7.5) * 0.19 + Math.sin(t * 1.3 + q * 0.7 + v * 5) * 0.07, l = (0.26 + 0.06 * Math.sin(q * 2.3)) * T;
+        const x1 = Math.cos(a) * l, y1 = -0.35 * T + Math.sin(a) * l * 0.85;
+        c.strokeStyle = mezclaF(C, [255, 255, 255], 0.1); c.lineWidth = 0.036 * T; c.beginPath(); c.moveTo(Math.cos(a) * 0.08 * T, -0.35 * T); c.quadraticCurveTo(Math.cos(a) * l * 0.55, -0.35 * T + Math.sin(a) * l * 0.35, x1, y1); c.stroke();
+        c.fillStyle = mezclaF(C, [255, 255, 255], 0.6); c.beginPath(); c.arc(x1, y1, 0.016 * T, 0, 6.283); c.fill(); }
+    } },
+  // ---------------- MESOPELÁGICA (200–1.000 m): corales de agua fría ----------------
+  { id: 'coralChicle', n: 'Coral chicle', sci: 'Paragorgia arborea', desde: 200, hasta: 2000, peso: 3, tam: [1.6, 2.6], incl: [0.2, 0.55], anim: true, normal: 0.5,
+    dib(c, T, t, v) {   // árbol rosa o rojo de ramas gruesas con las puntas en bola (como chicle)
+      const rnd = rndF(v), segs = [], puntas = [], rojo = v < 0.45;
+      c.save(); c.rotate(Math.sin(t * 0.4 + v * 5) * 0.025);
+      ramasF(0, 0, -Math.PI / 2, 0.26 * T, 4, 0.42, rnd, segs, puntas, 0, 0.35);
+      const a = rojo ? [150, 30, 40] : [196, 110, 120], b = rojo ? [222, 70, 70] : [246, 180, 186];
+      trazarSegs(c, segs, 0.11 * T, k => mezclaF(a, b, k), 5);
+      for (const [x, y] of puntas) { const r = (0.045 + rnd() * 0.025) * T, g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+        g.addColorStop(0, mezclaF(b, [255, 255, 255], 0.3)); g.addColorStop(1, mezclaF(a, b, 0.6)); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); }
+      c.fillStyle = 'rgba(255,240,240,.7)'; c.beginPath(); for (const s of segs) if (s[4] >= 2) { const x = lerpF(s[0], s[2], 0.5), y = lerpF(s[1], s[3], 0.5); c.moveTo(x + 0.012 * T, y); c.arc(x, y, 0.012 * T, 0, 6.283); } c.fill();
+      c.restore();
+    } },
+  { id: 'madrepora', n: 'Coral zigzag', sci: 'Madrepora oculata', desde: 200, hasta: 1500, peso: 2.5, tam: [1.0, 1.6], incl: [0.2, 0.6], fija: true, normal: 0.5,
+    dib(c, T, t, v) {   // ramas en zigzag, blancas o rosadas, con un cáliz en cada codo
+      const rnd = rndF(v), rosa = v > 0.6, col = rosa ? '#e7b8b4' : '#e9e3d4', cal = rosa ? '#f6d2cc' : '#faf6ec';
+      c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
+      const codos = [];
+      const zz = (x, y, ang, n, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(x, y); let s = 1;
+        for (let k = 0; k < n; k++) { ang += s * 0.45; s = -s; x += Math.cos(ang) * 0.09 * T; y += Math.sin(ang) * 0.09 * T; c.lineTo(x, y); codos.push([x, y, ang + s * 1.2]); }
+        c.stroke(); };
+      zz(0, 0, -Math.PI / 2, 9, 0.045 * T);
+      for (let r = 0; r < 4; r++) { const p = codos[2 + r * 2] || codos[codos.length - 1]; zz(p[0], p[1], -Math.PI / 2 + (r % 2 ? 0.7 : -0.7) * (0.7 + rnd() * 0.5), 4 + Math.floor(rnd() * 3), 0.032 * T); }
+      c.fillStyle = cal; c.beginPath(); for (const [x, y, a] of codos) { const px = x + Math.cos(a) * 0.025 * T, py = y + Math.sin(a) * 0.025 * T; c.moveTo(px + 0.022 * T, py); c.arc(px, py, 0.022 * T, 0, 6.283); } c.fill();
+      c.fillStyle = 'rgba(120,90,80,.5)'; c.beginPath(); for (const [x, y, a] of codos) { const px = x + Math.cos(a) * 0.03 * T, py = y + Math.sin(a) * 0.03 * T; c.moveTo(px + 0.01 * T, py); c.arc(px, py, 0.01 * T, 0, 6.283); } c.fill();
+    } },
+  { id: 'brisingido', n: 'Estrella brisíngida', sci: 'Brisingida', desde: 300, hasta: 3000, peso: 2, tam: [0.9, 1.4], incl: [0.1, 0.4], anim: true, normal: 0.6,
+    dib(c, T, t, v) {   // estrella de mar de brazos largos y finos levantados hacia la corriente para filtrar
+      const n = 9 + Math.floor(v * 5), col = v < 0.6 ? [226, 92, 52] : [236, 150, 90];
+      c.fillStyle = mezclaF(col, [90, 30, 20], 0.25); c.beginPath(); c.ellipse(0, -0.05 * T, 0.09 * T, 0.05 * T, 0, 0, 6.283); c.fill();
+      c.lineCap = 'round';
+      for (let k = 0; k < n; k++) {
+        const a0 = -Math.PI / 2 + (k / (n - 1) - 0.5) * 2.6, sw = Math.sin(t * 0.9 + k * 0.8 + v * 6) * 0.1, l = (0.42 + 0.1 * Math.sin(k * 2.1 + v * 7)) * T;
+        const mx = Math.cos(a0 + sw * 0.5) * l * 0.5, my = -0.05 * T + Math.sin(a0 + sw * 0.5) * l * 0.5, ex = Math.cos(a0 + sw) * l, ey = -0.05 * T + Math.sin(a0 + sw) * l - 0.08 * T;
+        c.strokeStyle = mezclaF(col, [255, 255, 255], 0.05); c.lineWidth = 0.022 * T; c.beginPath(); c.moveTo(0, -0.05 * T); c.quadraticCurveTo(mx, my - 0.06 * T, ex, ey); c.stroke();
+        c.strokeStyle = 'rgba(255,230,210,.55)'; c.lineWidth = 0.005 * T; c.beginPath();
+        for (let q = 0.3; q < 1; q += 0.1) { const x = lerpF(lerpF(0, mx, q), lerpF(mx, ex, q), q), y = lerpF(lerpF(-0.05 * T, my - 0.06 * T, q), lerpF(my - 0.06 * T, ey, q), q); c.moveTo(x - 0.02 * T, y); c.lineTo(x + 0.02 * T, y); }
+        c.stroke();
+      }
+    } },
+  { id: 'geodia', n: 'Esponja roca', sci: 'Geodia barretti', desde: 200, hasta: 1500, peso: 2, tam: [0.7, 1.2], incl: [0, 0.2], fija: true, normal: 0.9,
+    dib(c, T, t, v) {   // esponja grande y redonda, gris blanquecina, con ósculos arriba (los «campos de esponjas» del Atlántico norte)
+      const g = c.createRadialGradient(-0.12 * T, -0.42 * T, 0.05 * T, 0, -0.3 * T, 0.45 * T); g.addColorStop(0, '#e3ddd0'); g.addColorStop(1, '#8d8678');
+      c.fillStyle = g; c.beginPath(); c.moveTo(-0.38 * T, 0); c.bezierCurveTo(-0.45 * T, -0.45 * T, -0.15 * T, -0.62 * T, 0.05 * T, -0.6 * T); c.bezierCurveTo(0.35 * T, -0.58 * T, 0.45 * T, -0.3 * T, 0.38 * T, 0); c.closePath(); c.fill();
+      c.fillStyle = '#4b463d'; for (const [x, y, r] of [[-0.1, -0.52, 0.04], [0.12, -0.5, 0.03], [0.02, -0.58, 0.025]]) { c.beginPath(); c.ellipse(x * T, y * T, r * T, r * T * 0.5, 0, 0, 6.283); c.fill(); }
+      c.fillStyle = 'rgba(70,60,50,.25)'; const rnd = rndF(v); c.beginPath(); for (let q = 0; q < 30; q++) { const x = (rnd() - 0.5) * 0.7 * T, y = -rnd() * 0.5 * T; c.moveTo(x + 0.006 * T, y); c.arc(x, y, 0.006 * T, 0, 6.283); } c.fill();
+    } },
+  // ---------------- BATIAL (1.000–4.000 m) ----------------
+  { id: 'iridogorgia', n: 'Coral espiral', sci: 'Iridogorgia magnispiralis', desde: 1000, hasta: 4000, peso: 2, tam: [1.8, 2.8], incl: [0.1, 0.4], anim: true, normal: 0.3,
+    dib(c, T, t, v) {   // un solo tallo en sacacorchos con ramitas finas hacia fuera; brillo dorado iridiscente
+      c.save(); c.rotate(Math.sin(t * 0.35 + v * 4) * 0.02);
+      c.strokeStyle = '#9a8a5a'; c.lineCap = 'round'; c.lineWidth = 0.03 * T; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -0.25 * T); c.stroke();
+      const vueltas = 4.5, n = 90, R0 = 0.16 * T;
+      c.lineWidth = 0.008 * T;
+      for (let k = 0; k < n; k++) {
+        const q = k / n, y = -0.25 * T - q * 0.75 * T, a = q * vueltas * 6.283 + v * 6, x = Math.sin(a) * R0 * (0.7 + 0.3 * q), z = Math.cos(a);
+        const l = 0.09 * T * (1 - q * 0.4), dx = Math.sin(a) * l * 1.2;
+        c.strokeStyle = z > 0 ? `rgba(${200 + 40 * z | 0},${190 + 40 * z | 0},${120 + 60 * z | 0},.9)` : 'rgba(140,140,110,.55)';
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + dx, y - 0.035 * T); c.stroke();
+      }
+      c.strokeStyle = '#c9b77a'; c.lineWidth = 0.022 * T; c.beginPath();
+      for (let k = 0; k <= n; k++) { const q = k / n, y = -0.25 * T - q * 0.75 * T, a = q * vueltas * 6.283 + v * 6, x = Math.sin(a) * R0 * (0.7 + 0.3 * q); k ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.stroke(); c.restore();
+    } },
+  // ---------------- ABISAL (4.000–6.000 m) ----------------
+  { id: 'hyalonema', n: 'Esponja de tallo de vidrio', sci: 'Hyalonema', desde: 3000, hasta: 6500, peso: 2, tam: [1.3, 2.0], incl: [0, 0], anim: true, normal: 0.4,
+    dib(c, T, t, v) {   // haz de espículas de vidrio en espiral (el «tallo», que brilla) y encima el cuerpo, un huevo pálido de malla fina con el ósculo arriba
+      c.save(); c.rotate(Math.sin(t * 0.45 + v * 5) * 0.03);
+      const yb = -0.62 * T, gira = y => Math.sin(y / T * 16 + v * 4) * 0.014 * T;
+      c.lineCap = 'round';
+      for (let k = 0; k < 6; k++) { c.strokeStyle = k === 5 ? 'rgba(255,255,255,.85)' : `rgba(205,225,232,${0.3 + k * 0.08})`; c.lineWidth = (k === 5 ? 0.005 : 0.011) * T; c.beginPath(); c.moveTo((k - 2.5) * 0.006 * T, 0);
+        for (let y = 0; y > yb - 0.1 * T; y -= 0.03 * T) c.lineTo(gira(y + k * 0.01 * T) + (k - 2.5) * 0.004 * T, y); c.stroke(); }
+      c.fillStyle = '#e2763a'; c.beginPath(); for (let q = 0; q < 7; q++) { const y = -0.08 * T - q * 0.065 * T, x = gira(y) + (q % 2 ? 0.018 : -0.018) * T; c.moveTo(x + 0.016 * T, y); c.arc(x, y, 0.016 * T, 0, 6.283); } c.fill();   // zoantídeos
+      c.fillStyle = 'rgba(255,190,150,.8)'; c.beginPath(); for (let q = 0; q < 7; q++) { const y = -0.08 * T - q * 0.065 * T, x = gira(y) + (q % 2 ? 0.018 : -0.018) * T; c.moveTo(x + 0.006 * T, y - 0.005 * T); c.arc(x, y - 0.005 * T, 0.006 * T, 0, 6.283); } c.fill();
+      const cuerpo = new Path2D(); cuerpo.moveTo(0, yb + 0.02 * T); cuerpo.bezierCurveTo(-0.2 * T, yb - 0.04 * T, -0.17 * T, yb - 0.3 * T, -0.06 * T, yb - 0.37 * T);
+      cuerpo.quadraticCurveTo(0, yb - 0.4 * T, 0.06 * T, yb - 0.37 * T); cuerpo.bezierCurveTo(0.17 * T, yb - 0.3 * T, 0.2 * T, yb - 0.04 * T, 0, yb + 0.02 * T); cuerpo.closePath();
+      const g = c.createRadialGradient(-0.05 * T, yb - 0.22 * T, 0.02 * T, 0, yb - 0.17 * T, 0.22 * T); g.addColorStop(0, 'rgba(246,242,232,.95)'); g.addColorStop(0.7, 'rgba(206,200,186,.85)'); g.addColorStop(1, 'rgba(160,156,146,.6)');
+      c.fillStyle = g; c.fill(cuerpo);
+      c.save(); c.clip(cuerpo); c.strokeStyle = 'rgba(120,115,105,.35)'; c.lineWidth = 0.005 * T; c.beginPath();
+      for (let k = -8; k <= 8; k++) { c.moveTo(k * 0.03 * T - 0.2 * T, yb + 0.05 * T); c.lineTo(k * 0.03 * T + 0.2 * T, yb - 0.45 * T); c.moveTo(k * 0.03 * T + 0.2 * T, yb + 0.05 * T); c.lineTo(k * 0.03 * T - 0.2 * T, yb - 0.45 * T); }
+      c.stroke(); c.restore();
+      c.fillStyle = 'rgba(70,64,56,.7)'; c.beginPath(); c.ellipse(0, yb - 0.37 * T, 0.035 * T, 0.012 * T, 0, 0, 6.283); c.fill();
+      c.restore();
+    } },
+  { id: 'pingpong', n: 'Esponja ping-pong', sci: 'Chondrocladia lampadiglobus', desde: 2500, hasta: 6000, peso: 1.5, tam: [0.9, 1.4], incl: [0.1, 0.4], fija: true, normal: 0.4,
+    dib(c, T, t, v) {   // esponja carnívora: tallo y ramitas terminadas en esferas translúcidas (atrapan crustáceos)
+      const rnd = rndF(v);
+      c.strokeStyle = '#d8d2c2'; c.lineCap = 'round'; c.lineWidth = 0.025 * T; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(0.04 * T, -0.3 * T, 0, -0.55 * T); c.stroke();
+      const bolas = [];
+      c.lineWidth = 0.012 * T; c.beginPath();
+      for (let k = 0; k < 7; k++) { const y = -0.3 * T - k * 0.06 * T, a = (k % 2 ? 1 : -1) * (0.6 + rnd() * 0.5), l = (0.12 + rnd() * 0.1) * T, ex = Math.sin(a) * l, ey = y - Math.cos(a) * l * 0.6;
+        c.moveTo(0, y); c.lineTo(ex, ey); bolas.push([ex, ey]); }
+      bolas.push([0, -0.58 * T]); c.stroke();
+      for (const [x, y] of bolas) { const r = (0.04 + rnd() * 0.02) * T, g = c.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.05, x, y, r);
+        g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(0.6, 'rgba(225,235,240,.45)'); g.addColorStop(1, 'rgba(200,215,225,.25)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill(); }
+    } },
+  // ---------------- FOSA (6.000–11.000 m): poca cosa ----------------
+  { id: 'anemonaHadal', n: 'Anémona hadal', sci: 'Galatheanthemum hadale', desde: 6000, hasta: 10700, peso: 1.5, tam: [0.8, 1.3], incl: [0.05, 0.3], anim: true, normal: 0.4,
+    dib(c, T, t, v) {   // columna larga dentro de un tubo pardo, de color rosa pálido, con una corona pequeña de tentáculos
+      c.fillStyle = '#7a6a58'; c.beginPath(); c.moveTo(-0.06 * T, 0); c.lineTo(-0.05 * T, -0.55 * T); c.lineTo(0.05 * T, -0.55 * T); c.lineTo(0.06 * T, 0); c.closePath(); c.fill();
+      const g = c.createLinearGradient(-0.05 * T, 0, 0.05 * T, 0); g.addColorStop(0, '#c99aa0'); g.addColorStop(0.5, '#f1d4d6'); g.addColorStop(1, '#b88a90');
+      c.fillStyle = g; c.beginPath(); c.moveTo(-0.045 * T, -0.5 * T); c.lineTo(-0.04 * T, -0.82 * T); c.lineTo(0.04 * T, -0.82 * T); c.lineTo(0.045 * T, -0.5 * T); c.closePath(); c.fill();
+      c.strokeStyle = 'rgba(245,215,220,.85)'; c.lineCap = 'round'; c.lineWidth = 0.012 * T; c.beginPath();
+      for (let k = 0; k < 14; k++) { const a = -Math.PI / 2 + (k - 6.5) * 0.2 + Math.sin(t * 1.1 + k) * 0.06; c.moveTo(0, -0.82 * T); c.quadraticCurveTo(Math.cos(a) * 0.08 * T, -0.84 * T + Math.sin(a) * 0.08 * T, Math.cos(a) * 0.15 * T, -0.82 * T + Math.sin(a) * 0.16 * T); }
+      c.stroke();
+    } }
+];
+/* El tapiz: vida incrustante pintada a lo largo del borde de la pared (va en la textura de la pared: se pinta una vez
+   por tramo). Arriba, una franja casi continua de color (algas coralinas rosas, esponjas incrustantes naranjas, rojas y
+   amarillas, anémonas joya, briozoos); al bajar, menos y más pálida; en lo hondo, casi nada.
+   g: contexto · bordeX(y): x en píxeles del borde a esa profundidad (el agua hacia +x) · Y(y): y en píxeles · R: px/m */
+const TAPIZ = [[0, 0.95], [60, 0.85], [200, 0.55], [1000, 0.22], [4000, 0.1], [6000, 0.05], [11000, 0.03]];
+function tapizF(g, y0, y1, bordeX, Y, R, semilla, libre) {   // libre(y): falso donde no se pinta (vetas, repisas, bocas)
+  let a = semilla | 0; const rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const dens = y => { for (let k = 1; k < TAPIZ.length; k++) if (y <= TAPIZ[k][0]) { const q = (y - TAPIZ[k - 1][0]) / (TAPIZ[k][0] - TAPIZ[k - 1][0]); return lerpF(TAPIZ[k - 1][1], TAPIZ[k][1], q); } return 0.03; };
+  for (let y = y0; y < y1; y += 0.16) {
+    const d = dens(y); if (rnd() > d || (libre && !libre(y))) { rnd(); rnd(); rnd(); continue; }
+    const tipo = rnd(), r1 = rnd(), r2 = rnd(), x = bordeX(y), py = Y(y), s = R * (0.14 + r1 * 0.2);
+    const hondo = Math.min(1, y / 1200);   // de 0 (arriba, color vivo) a 1 (pálido)
+    const pal = (col) => mezclaF(col, [205, 196, 178], hondo * 0.85);
+    if (y < 1500 && tipo < 0.38) {   // alga coralina: costra rosa continua que sigue el borde 0,5–1,6 m, con bultos
+      const L = 0.5 + r2 * 1.1, w = R * (0.06 + r1 * 0.07);
+      g.strokeStyle = pal([200, 108, 140]); g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+      for (let yy = y; yy <= y + L; yy += 0.1) { const xx = bordeX(yy) - w * 0.15; yy === y ? g.moveTo(xx, Y(yy)) : g.lineTo(xx, Y(yy)); } g.stroke();
+      g.fillStyle = pal([238, 166, 190]); g.beginPath();
+      for (let yy = y + 0.1; yy < y + L; yy += 0.18 + rnd() * 0.15) { const xx = bordeX(yy), r = w * (0.35 + rnd() * 0.3); g.moveTo(xx + r, Y(yy)); g.arc(xx, Y(yy), r, 0, 6.283); } g.fill();
+      y += L * 0.6; continue;
+    } else if (tipo < 0.62) {   // esponja incrustante: mancha naranja, roja o amarilla con ósculos
+      const C = [[232, 112, 40], [200, 50, 45], [236, 196, 50], [230, 140, 60]][Math.floor(r2 * 4)];
+      g.fillStyle = pal(C); g.beginPath(); const np = 7, rx = s * 0.6, ry = s * (0.9 + r2 * 0.8);   // mancha de contorno irregular
+      for (let q = 0; q <= np; q++) { const aa = q / np * 6.283, f = 0.7 + rnd() * 0.45, px = x - s * 0.1 + Math.cos(aa) * rx * f, pyy = py + Math.sin(aa) * ry * f; q ? g.lineTo(px, pyy) : g.moveTo(px, pyy); } g.closePath(); g.fill();
+      g.fillStyle = 'rgba(40,20,10,.45)'; g.beginPath(); g.arc(x + s * 0.12, py - s * 0.2, Math.max(0.8, s * 0.1), 0, 6.283); g.arc(x + s * 0.1, py + s * 0.35, Math.max(0.8, s * 0.08), 0, 6.283); g.fill();
+    } else if (y < 300 && tipo < 0.82) {   // anémonas joya: racimo de puntos de un mismo color
+      const C = [[236, 90, 160], [120, 210, 110], [250, 140, 60], [170, 100, 220]][Math.floor(r2 * 4)];
+      for (let q = 0; q < 5; q++) { const yy = py + (q - 2) * s * 0.45, xx = x + s * (0.05 + (q % 2) * 0.12);
+        g.fillStyle = pal(C); g.beginPath(); g.arc(xx, yy, s * 0.22, 0, 6.283); g.fill();
+        g.fillStyle = pal([255, 240, 245]); g.beginPath(); g.arc(xx + s * 0.06, yy - s * 0.05, s * 0.07, 0, 6.283); g.fill(); }
+    } else {   // percebes y briozoos blancos (también abajo, pocos)
+      g.fillStyle = mezclaF([236, 230, 214], [190, 184, 170], hondo); for (let q = 0; q < 3; q++) { g.beginPath(); g.arc(x + s * 0.05, py + (q - 1) * s * 0.4, s * 0.16, 0, 6.283); g.fill(); }
+      g.fillStyle = 'rgba(60,50,40,.5)'; g.beginPath(); g.arc(x + s * 0.08, py, s * 0.05, 0, 6.283); g.fill();
+    }
+  }
+}
+
+const DENS_DECOR = [[0, 30], [200, 20], [1000, 11], [4000, 5.5], [6000, 2.6], [11000, 1.8]];   // v455: más vida arriba (antes 18, 14, 9, 4,5, 2,2, 1,5)   // organismos por pared y tramo de 50 m
 function ramaRec(c, x, y, ang, len, prof, abre, enc, rnd) {   // ramificación recursiva (gorgonias, corales)
   const x2 = x + Math.cos(ang) * len, y2 = y + Math.sin(ang) * len;
   c.moveTo(x, y); c.lineTo(x2, y2);
@@ -15792,6 +16120,14 @@ const DECOR = [
     c.fillStyle = 'rgba(226,220,186,.45)'; for (let k = 0; k < 6; k++) { c.beginPath(); c.ellipse(0.04 * T, -k * 0.18 * T, 0.07 * T, 0.12 * T, 0, 0, 6.283); c.fill(); }
   } }
 ];
+// v455: las especies de FLORA sustituyen a las de siempre con el mismo id (mismo sitio en las partidas: solo cambia el
+// dibujo) y las nuevas se añaden. La gorgonia de siempre queda para los 200–700 m (arriba, la roja nueva).
+for (const F of FLORA) { const k = DECOR.findIndex(d => d.id === F.id); if (k >= 0) DECOR[k] = F; else DECOR.push(F); }
+DECOR.find(d => d.id === 'gorgonia').desde = 200;
+for (const d of DECOR) if (d.normal === undefined) d.normal = 0.45;   // cuánto sale hacia el agua (1) o hacia arriba (0)
+for (const id of ['gorgonia', 'plumaMar', 'crinoideo', 'bambu']) DECOR.find(d => d.id === id).anim = true;
+// Los pequeños y compactos se apoyan en la roca, delante; lo grande y ramificado nace de detrás (nunca se ve a través de la pared)
+for (const id of ['anemona', 'holoturia', 'xenofioforo', 'tapete', 'anemonaJoya', 'geodia', 'ascidia']) DECOR.find(d => d.id === id).delante = true;
 const DECOR_ID = Object.fromEntries(DECOR.map(d => [d.id, d]));
 const cacheDecor = new Map();
 function decorChunk(ci) {
@@ -15809,16 +16145,35 @@ function decorChunk(ci) {
       const x = lado < 0 ? Fosa.izq(y) : Fosa.der(y);
       if (aguaCuevas(x + lado * 2, y)) continue;                                   // boca de una cueva
       if (nodos.some(nd => Math.hypot(nd.x - x, nd.y - y) < 3.5)) continue;       // no tapar los recursos
-      out.push({ tipo: D.id, x: x + lado * 0.15, y, lado, T: lerp(D.tam[0], D.tam[1], r2), v: r3, fase: r4 * 6.28, incl: lerp(D.incl[0], D.incl[1], r4) });
+      const T = lerp(D.tam[0], D.tam[1], r2), pared = yy => lado < 0 ? Fosa.izq(yy) : -Fosa.der(yy);   // (en el espacio de la pared izquierda: agua hacia +x)
+      const sl = (pared(y + 1.5) - pared(Math.max(0, y - 1.5))) / 3, nl = Math.hypot(1, sl), wN = D.normal, dx = wN / nl, dy = -sl / nl * wN - (1 - wN);
+      out.push({ tipo: D.id, x: x + lado * (D.delante ? 0 : Math.min(0.15, 0.07 * T)), y, lado, T, v: r3, fase: r4 * 6.28, incl: Math.atan2(dx, -dy) + (r4 - 0.5) * 0.25 });
     }
   }
   cacheDecor.set(ci, out); return out;
 }
+const DECOR_SPR = [], SPR_D = { frame: -1, hechos: 0, max: 3, guardar: 180 };
+function spriteDecor(d, D, esc, t) {
+  const q = Math.pow(2, Math.round(Math.log2(Math.max(2, esc)) * 4) / 4);   // escalones de ~19 %: el zoom no obliga a repintar cada fotograma
+  if (d._spr && d._spr.q === q) return d._spr;
+  if (SPR_D.frame !== t) { SPR_D.frame = t; SPR_D.hechos = 0; }
+  if (SPR_D.hechos >= SPR_D.max) return d._spr && d._spr.q / q > 0.7 && d._spr.q / q < 1.4 ? d._spr : null;
+  SPR_D.hechos++;
+  const T = d.T, x0 = -0.95 * T, y0 = -1.45 * T, cv = document.createElement('canvas');
+  cv.width = Math.ceil(1.9 * T * q) + 2; cv.height = Math.ceil(1.7 * T * q) + 2;
+  const g = cv.getContext('2d'); g.translate(1 - x0 * q, 1 - y0 * q); g.scale(q, q);
+  D.dib(g, T, null, d.v, d.y);   // t = null: la postura de reposo (lo que se mece, se inclina entero al copiarla)
+  if (!d._spr) { DECOR_SPR.push(d); if (DECOR_SPR.length > SPR_D.guardar) DECOR_SPR.shift()._spr = null; }
+  return (d._spr = { cv, q, ox: x0 * q - 1, oy: y0 * q - 1 });
+}
 function dibujarDecor(d, sx, sy, E, t) {
   const D = DECOR_ID[d.tipo]; if (!D) return;
-  const k = 1.9;   // más grandes que en la realidad para que se lean al lado de un submarino de 12 m
-  ctx.save(); ctx.translate(sx(d.x), sy(d.y)); ctx.scale(E * k * -d.lado, E * k); ctx.rotate(d.incl);
-  D.dib(ctx, d.T, t + d.fase, d.v, d.y);
+  const k = 1.9, esc = E * k;   // más grandes que en la realidad para que se lean al lado de un submarino de 12 m
+  const sw = D.anim ? Math.sin(t * (D.id === 'laminaria' ? 0.8 : 0.6) + d.fase) * (D.id === 'laminaria' ? 0.06 : 0.03) : 0;
+  const S = spriteDecor(d, D, esc, t);
+  ctx.save(); ctx.translate(sx(d.x), sy(d.y)); ctx.scale(-d.lado, 1); ctx.rotate(d.incl + sw);
+  if (S) { const f = esc / S.q; ctx.scale(f, f); ctx.drawImage(S.cv, S.ox, S.oy); }
+  else { ctx.scale(esc, esc); D.dib(ctx, d.T, t + d.fase, d.v, d.y); }
   ctx.restore();
 }
 /* ---- Nombre y placa de cada cueva ----
