@@ -2134,6 +2134,27 @@ body.tactil .inst .barra + .barra{margin-top:3px}
 .est-subir.justo b{color:#e6b65c}
 .est-subir.mal{border-left-color:#d9614c}
 .est-subir.mal b{color:#ef8a76}
+/* v452 · Las páginas de Lucía en las estaciones: una hoja de cuaderno */
+.est2 .e2-papel{position:relative;margin:16px 4px 14px;padding:20px 16px 16px 30px;border-radius:2px;color:#2e261b;transform:rotate(-.5deg);
+  background:linear-gradient(90deg,transparent 21px,rgba(190,70,60,.45) 21px 22px,transparent 22px),
+    repeating-linear-gradient(180deg,transparent 0 25px,rgba(70,100,140,.2) 25px 26px),
+    radial-gradient(ellipse at 30% 20%,#f1e7cf,#e3d4b1 70%,#d3c09a 100%);
+  box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 0 18px rgba(120,90,40,.25) inset,0 6px 14px rgba(0,0,0,.6),0 1px 2px rgba(0,0,0,.5)}
+.est2 .e2-papel::after{content:"";position:absolute;right:0;bottom:0;width:20px;height:20px;background:linear-gradient(135deg,#bfa97c 0 50%,#0f1b1e 50%);box-shadow:-2px -2px 3px rgba(0,0,0,.18)}
+.est2 .e2-pinza{position:absolute;left:50%;top:-9px;width:54px;height:16px;margin-left:-27px;border-radius:3px 3px 6px 6px;
+  background:linear-gradient(180deg,#e6c582,#a9813f 55%,#6d5124);box-shadow:0 2px 3px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.4)}
+.est2 .e2-pinza::after{content:"";position:absolute;left:50%;top:4px;width:16px;height:4px;margin-left:-8px;border-radius:2px;background:#5a4220;box-shadow:inset 0 1px 1px rgba(0,0,0,.6)}
+.est2 .e2-papel h3{margin:0 0 6px;font:600 12px var(--f-datos);letter-spacing:.18em;text-transform:uppercase;color:#7a2f26}
+.est2 .e2-papel .nota{font:italic 17px/26px 'EB Garamond',Georgia,serif;color:#3d3224;margin:0 0 12px}
+.est2 .e2-papel .boton{background:linear-gradient(180deg,#3b2c1a,#2a1f12);color:#f3e6c8;border-color:#5a4220}
+.est2 .e2-papel .pagina-tit{margin:4px 0 6px;font:13px var(--f-datos);letter-spacing:.06em;color:#6b5a43}
+.est2 .e2-papel .pagina{margin:6px 0 0;max-width:none;font-size:18px;line-height:26px;color:#2e261b}
+.est2 .e2-papel .escuchar{background:rgba(60,45,25,.12);color:#3d3224;border-color:rgba(60,45,25,.45)}
+.est2 .e2-papel.doblada{background:linear-gradient(170deg,transparent 58%,rgba(120,90,40,.16) 58.4%,transparent 61%),
+    linear-gradient(90deg,transparent 21px,rgba(190,70,60,.45) 21px 22px,transparent 22px),
+    repeating-linear-gradient(180deg,transparent 0 25px,rgba(70,100,140,.2) 25px 26px),
+    radial-gradient(ellipse at 30% 20%,#f1e7cf,#e3d4b1 70%,#d3c09a 100%);box-shadow:0 0 0 2px rgba(217,180,108,.55),0 0 16px rgba(217,180,108,.3),0 0 18px rgba(120,90,40,.25) inset,0 6px 14px rgba(0,0,0,.6)}
+
 /* v451 · LA PARTE DE ABAJO DE LA VENTANA DE LAS ESTACIONES */
 /* Taquilla: la puerta de chapa de la taquilla y, dentro, el plano en papel azul */
 .est2 .e2-taq{border-radius:6px;padding:8px 10px 12px;border:1px solid #3a4a4d;
@@ -2583,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v451</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v452</span></p>
     </div>
   </div>
 
@@ -18517,7 +18538,7 @@ function htmlEstacion(id) {
   const tusub = panelSubEst(I);   // v447: compartido con los talleres secretos
   // ---- Teclas (las partes de la estación) ----
   const teclas = Object.keys(P).map(k => [k, P[k], (k === 'taquilla' && !st.hallazgo) || (k === T.paginas && !leida)]);
-  const bloquePaginas = `<div class="est-bloque${leida ? '' : ' est-pend'}"><h3>${TR("Páginas de Lucía")}</h3>${leida
+  const bloquePaginas = `<div class="e2-papel${leida ? ' leida' : ' doblada'}"><span class="e2-pinza" aria-hidden="true"></span><h3>${TR("Páginas de Lucía")}</h3>${leida
     ? `<p class="pagina-tit">${escapar(pag.titulo)}</p>${botonEscuchar('lucia-' + id)}<p class="pagina">${escapar(pag.texto)}</p>`
     : `<p class="nota">${escapar(T.lugarPaginas)}</p><button class="boton peq" type="button" data-est="paginas">${TR("Recoger las páginas")}</button>`}</div>`;
   const tarjeta = tarjetaEst;
