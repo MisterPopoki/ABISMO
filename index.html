@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v455</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v460</span></p>
     </div>
   </div>
 
@@ -3468,7 +3468,7 @@ function semillaDeCodigo(txt) {
 }
 function partidaNueva() {
   return {
-    version: 1, semilla: (Math.random() * 1e9) | 0, creditos: BAL.economia.creditosIniciales, almacen: {}, barcosMin: 2, cuevasLab: 1, cuevasRepisa: 1,   // v287 · v290: cuevas laberínticas · v366: bocas lejos de las repisas
+    version: 1, semilla: (Math.random() * 1e9) | 0, creditos: BAL.economia.creditosIniciales, almacen: {}, barcosMin: 2, cuevasLab: 1, cuevasRepisa: 1, cuevasGeo: 1,   // v287 · v290: cuevas laberínticas · v366: bocas lejos de las repisas
     niveles: { casco: 0, calefaccion: 0, soporte: 0, blindaje: 0, focos: 0, bateria: 0, carga: 0, taladro: 0, garra: 0, pulso: 0 },
     frontal: 'taladro', balizas: 0, bengalas: 0, balizasColocadas: [], motores: { serie: true }, motorMontado: 'serie', subConstruido: true, estres: 0, record: 0,
     pecios: [], primerPecio: null, encargosOferta: [], encargosActivos: [], registro: [], recolectados: {},
@@ -11769,25 +11769,189 @@ function tallarCirculo(c, k, O) {
     }
   }
 }
+// ---------- v458 · La roca de las cuevas, según la zona (fase 2 de las cuevas, pedida por el autor) ----------
+// Cada zona tiene su roca dentro de los túneles, y se nota en cuatro cosas: el relieve del fondo del túnel (detrás del
+// agua), la franja de roca del borde, las formaciones que cuelgan o crecen y el suelo. Todo real:
+//   0 Fótica: caliza clara, redondeada por el agua. Estalactitas de calcita (las de las cuevas sumergidas se formaron en
+//     seco, con el mar más bajo, hasta unos 120 m). Arena blanca.
+//   1 Mesopelágica: roca en capas (estratos ocres y grises). Lajas que cuelgan por escalones. Fango ocre.
+//   2 Batial: basalto en columnas (la lava se agrieta en prismas al enfriarse). Estalactitas de lava. Gravilla negra.
+//   3 Abisal: costra negra de manganeso, en racimos y con brillo metálico. Arcilla roja con nódulos.
+//   4 Fosa: serpentinita verde con vetas blancas. Agujas blancas de carbonato y brucita, como las de la fosa de las Marianas.
+// Rendimiento: el borde se pinta al hornear la tesela (una vez), cada formación en su imagen (una vez) y el fondo es un
+// dibujo que se repite, preparado una vez por zona. La forma de la cueva no cambia: solo el aspecto, también en las
+// partidas empezadas. Las cuevas añadidas desde fuera (i ≥ 900) se quedan como estaban. En Unity: un material por zona.
+const ROCA_CUEVA = [
+  { sed: [208, 200, 174], sedA: 0.9, banda: [1.3, 1.3] },
+  { sed: [150, 128, 92], sedA: 0.85, banda: [2, 1.6] },
+  { sed: [62, 62, 66], sedA: 0.9, banda: [2.6, 1.4] },
+  { sed: [124, 84, 62], sedA: 0.85, banda: [0.8, 0.9] },
+  { sed: [158, 170, 156], sedA: 0.8, banda: [2.2, 1.4] }
+];
+const rocaDe = c => c && c.i < 900 && ROCA_CUEVA[c.zi] ? c.zi : -1;
+// 1 · El fondo del túnel: una tesela que casa consigo misma (lo que sale por un lado entra por el otro), en luces y sombras
+// suaves sobre el agua. Se prepara al necesitarla.
+const FONDO_CUEVA = { m: 24, px: [480, 200, 200, 480, 480], cv: [], pat: [], alfa: [0.5, 0.42, 0.42, 0.65, 0.48] };   // v459: más suave (antes 0,75 · 0,75 · 0,75 · 0,8 · 0,6)
+function fondoCueva(zi) {
+  if (FONDO_CUEVA.pat[zi]) return FONDO_CUEVA.pat[zi];
+  const F = FONDO_CUEVA, S = F.px[zi], k = S / F.m, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d'), r = mulberry32(4581 + zi * 97), L = a => `rgba(226,238,240,${a})`, O = a => `rgba(0,6,12,${a})`;
+  const rep4 = (x, y, m, f) => { for (const dx of [0, x < m ? S : x > S - m ? -S : null]) for (const dy of [0, y < m ? S : y > S - m ? -S : null]) if (dx !== null && dy !== null) f(x + dx, y + dy); };
+  g.lineCap = g.lineJoin = 'round';
+  // manchaT: mancha irregular (radio que cambia con el ángulo), para que nada salga redondo de compás
+  const manchaT = (x, y, rx, ry, f) => { g.beginPath(); for (let q = 0; q <= 14; q++) { const a = q / 14 * 6.283, e = 1 + 0.16 * Math.sin(a * 2 + f) + 0.12 * Math.sin(a * 3 + f * 2.1); g.lineTo(x + Math.cos(a) * rx * e, y + Math.sin(a) * ry * e); } g.closePath(); };
+  if (zi === 0) {   // roca disuelta por el agua: huecos suaves, solo con su sombra arriba y un filo de luz abajo
+    for (let n = 0; n < 34; n++) { const rx = (0.9 + r() * 2.6) * k, ry = rx * (0.45 + r() * 0.3), f = r() * 6.28, a = 0.07 + r() * 0.1, x0 = r() * S, y0 = r() * S;
+      rep4(x0, y0, rx * 1.4, (x, y) => { const d = g.createLinearGradient(0, y - ry * 1.2, 0, y + ry * 1.2); d.addColorStop(0, O(a * 1.9)); d.addColorStop(0.5, O(a * 0.4)); d.addColorStop(0.75, O(0)); g.fillStyle = d; manchaT(x, y, rx, ry, f); g.fill();
+        g.strokeStyle = L(a * 0.9); g.lineWidth = 0.07 * k; g.beginPath(); for (let q = 1; q <= 9; q++) { const b = q / 10 * 3.14, e = 1 + 0.16 * Math.sin(b * 2 + f) + 0.12 * Math.sin(b * 3 + f * 2.1); g.lineTo(x + Math.cos(b) * rx * e, y + Math.sin(b) * ry * e); } g.stroke(); }); }
+  } else if (zi === 1) {   // capas de grueso y tono distintos, partidas por dos fallas (los bloques se han movido), con juntas que se pierden
+    const F1 = S * 0.3, F2 = S * 0.78, falla = x => (x < F1 ? 0 : x < F2 ? 0.95 * k + (x - F1) / S * 0.9 * k : -0.0 * k);
+    const w = (x, f) => falla(x) + Math.sin(x / S * 6.283 + 0.6) * 0.16 * k + Math.sin(x / S * 25.13 + f * 2.3) * 0.05 * k + Math.sin(x / S * 69.1 + f * 5) * 0.035 * k, jun = []; let y = 0;
+    while (y < S - 0.6 * k) { jun.push([y, r() * 1.6]); y += (0.45 + r() ** 1.5 * 2.6) * k; } const N1 = jun.length;
+    for (let q = 0; q < N1; q++) { const [ya, fa] = jun[q], [yb0, fb] = jun[(q + 1) % N1], yb = q + 1 < N1 ? yb0 : yb0 + S, cl = r() < 0.5, a = 0.03 + r() * 0.07, f3 = r() * 6;
+      for (const dy of [-S, 0, S]) { if (yb + dy < -2 * k || ya + dy > S + 2 * k) continue;
+        g.fillStyle = cl ? L(a) : O(a * 1.8); g.beginPath(); for (let x = 0; x <= S; x += 4) g.lineTo(x, ya + dy + w(x, fa)); for (let x = S; x >= 0; x -= 4) g.lineTo(x, yb + dy + w(x, fb)); g.closePath(); g.fill();
+        for (let x = 0; x < S; x += 10) { const v = Math.max(0, 0.5 + 0.5 * Math.sin(x / S * 12.57 + f3) + 0.3 * Math.sin(x / S * 37.7 + f3 * 3)); g.strokeStyle = O(0.3 * v); g.lineWidth = 0.06 * k; g.beginPath(); g.moveTo(x, ya + dy + w(x, fa)); g.lineTo(x + 10, ya + dy + w(x + 10, fa)); g.stroke(); } } }
+    for (const [fx, f] of [[F1, 0.4], [F2, -0.3]]) { g.strokeStyle = O(0.34); g.lineWidth = 0.07 * k; g.beginPath(); for (let y = 0; y <= S; y += 24) g.lineTo(fx + Math.sin(y / S * 37.7 + f) * 0.08 * k, y); g.stroke(); }
+  } else if (zi === 2) {   // columnas de basalto: anchos desiguales, rotas a trozos
+    const xs = []; let x = 0; while (x < S - 0.7 * k) { xs.push(x); x += (0.75 + r() * 1.5) * k; } const inc = (yy, f) => 0.03 * k * Math.sin(yy / S * 25.13 + f);
+    for (let i = 0; i < xs.length; i++) { const a = xs[i], b = i + 1 < xs.length ? xs[i + 1] : S, wd = b - a, cort = []; let y = r() * 2 * k; while (y < S) { cort.push(y); y += (1.6 + r() * 5) * k; }
+      for (let q = 0; q < cort.length; q++) { const ya = cort[q], yb = q + 1 < cort.length ? cort[q + 1] : cort[0] + S, t = r(), f = i * 1.7;
+        for (const dx of [-S, 0, S]) for (const dy of [-S, 0]) { if (yb + dy < 0 || a + dx > S + k || b + dx < -k) continue; const tr = (u0, u1, c) => { g.fillStyle = c; g.beginPath(); for (let z = 0; z <= 6; z++) { const yy = ya + dy + (yb - ya) * z / 6; g.lineTo(a + dx + wd * u0 + inc(yy, f), yy); } for (let z = 6; z >= 0; z--) { const yy = ya + dy + (yb - ya) * z / 6; g.lineTo(a + dx + wd * u1 + inc(yy, f), yy); } g.closePath(); g.fill(); };
+          tr(0, 0.38, L(0.02 + t * 0.06)); tr(0.62, 1, O(0.05 + (1 - t) * 0.12)); tr(0, 0.05 * k / wd, O(0.2 + t * 0.16));
+          g.strokeStyle = O(0.24); g.lineWidth = 0.05 * k; g.beginPath(); g.moveTo(a + dx + inc(ya + dy, f), ya + dy); g.quadraticCurveTo(a + dx + wd / 2 + inc(ya + dy, f), ya + dy + 0.18 * k, b + dx + inc(ya + dy, f), ya + dy); g.stroke(); } } }
+  } else if (zi === 3) {   // costra en racimos: bultos apretados por grupos, con muy poco brillo
+    const C = []; for (let n = 0; n < 15; n++) C.push([r() * S, r() * S, (1.5 + r() * 3) * k]);
+    for (let n = 0; n < 520; n++) { const [cx, cy, cr] = C[n % 15], an = r() * 6.28, dd = Math.sqrt(r()) * cr, rr = (0.2 + r() ** 2 * 0.75) * k, x0 = ((cx + Math.cos(an) * dd) % S + S) % S, y0 = ((cy + Math.sin(an) * dd * 0.7) % S + S) % S, br = 0.03 + r() * 0.09;
+      rep4(x0, y0, rr * 1.1, (x, y) => { const d = g.createRadialGradient(x - rr * 0.3, y - rr * 0.35, rr * 0.05, x, y, rr); d.addColorStop(0, `rgba(178,192,226,${br})`); d.addColorStop(0.5, O(0.07)); d.addColorStop(0.9, O(0.3)); d.addColorStop(1, O(0)); g.fillStyle = d; g.beginPath(); g.arc(x, y, rr, 0, 6.283); g.fill(); }); }
+  } else {   // serpentinita: manchas verdes y una red de vetas blancas
+    for (let n = 0; n < 60; n++) { const rr = (0.6 + r() * 2) * k, x0 = r() * S, y0 = r() * S, v = r() < 0.5, a = 0.08 + r() * 0.1; rep4(x0, y0, rr, (x, y) => { const d = g.createRadialGradient(x, y, 0, x, y, rr); d.addColorStop(0, v ? `rgba(120,190,150,${a})` : O(a * 1.4)); d.addColorStop(1, v ? 'rgba(120,190,150,0)' : O(0)); g.fillStyle = d; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }); }
+    for (let n = 0; n < 24; n++) { const p = [[r() * S, r() * S]]; let a = r() < 0.7 ? -0.5 + r() * 0.5 : 1 + r(), nn = 6 + (r() * 9 | 0); for (let q = 0; q < nn; q++) { a += (r() - 0.5) * 0.7; const u = p[p.length - 1]; p.push([u[0] + Math.cos(a) * 0.8 * k, u[1] + Math.sin(a) * 0.8 * k]); }
+      g.strokeStyle = `rgba(228,240,232,${0.12 + r() * 0.2})`; g.lineWidth = (0.03 + r() * 0.09) * k;
+      for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.beginPath(); for (const [x, y] of p) g.lineTo(x + dx, y + dy); g.stroke(); } }
+  }
+  // El relieve se pierde a trozos: así no se lee como un dibujo repetido
+  g.globalCompositeOperation = 'destination-out';
+  for (let n = 0; n < 11; n++) { const rr = (2 + r() * 3.6) * k, x0 = r() * S, y0 = r() * S, a = 0.45 + r() * 0.45; rep4(x0, y0, rr, (x, y) => { const d = g.createRadialGradient(x, y, rr * 0.15, x, y, rr); d.addColorStop(0, `rgba(0,0,0,${a})`); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }); }
+  g.globalCompositeOperation = 'source-over';
+  const pat = ctx.createPattern(cv, 'repeat'); if (pat && pat.setTransform) pat.setTransform(new DOMMatrix().scale(1 / k)); else return null;   // en metros del mundo
+  FONDO_CUEVA.cv[zi] = cv; return FONDO_CUEVA.pat[zi] = pat;
+}
+// Las capas (Mesopelágica) y las columnas (Batial) del borde, en una tesela de 24 m que casa consigo misma
+const BORDE_CUEVA = { m: 24, px: 576, cv: [], pat: [] };
+function patronBordeC(zi, g0) {
+  const B = BORDE_CUEVA; if (B.pat[zi]) return B.pat[zi];
+  const S = B.px, k = S / B.m, cv = document.createElement('canvas'), r = mulberry32(977 + zi); cv.width = cv.height = S; const g = cv.getContext('2d');
+  if (zi === 1) {
+    const col = [[168, 132, 84], [112, 108, 98], [190, 172, 134], [82, 84, 86], [146, 104, 66]], w = (x, f) => (Math.sin(x / S * 6.283 + 1) * 0.22 + Math.sin(x / S * 37.7 + f) * 0.05 + Math.sin(x / S * 94.2 + f * 3) * 0.03) * k, J = []; let y = 0;
+    while (y < S - 0.3 * k) { J.push([y, r() * 0.9]); y += (0.24 + r() * 0.45) * k; }
+    J.forEach(([ya, fa], q) => { const ult = q + 1 === J.length, yb = ult ? J[0][0] + S : J[q + 1][0], fb = J[(q + 1) % J.length][1], c = rgbP(col[r() * 5 | 0], 0.72), so = 0.25 + r() * 0.35, an = (0.03 + r() * 0.05) * k;
+      for (const d of [-S, 0, S]) { if (yb + d < -k || ya + d > S + k) continue; g.fillStyle = c; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, ya + d + w(x, fa)); for (let x = S; x >= 0; x -= 8) g.lineTo(x, yb + d + w(x, fb)); g.closePath(); g.fill();
+        g.strokeStyle = `rgba(20,16,12,${so})`; g.lineWidth = an; g.beginPath(); for (let x = 0; x <= S; x += 8) g.lineTo(x, ya + d + w(x, fa)); g.stroke(); } });
+  } else {
+    g.fillStyle = 'rgba(44,44,48,.8)'; g.fillRect(0, 0, S, S); let x = 0;
+    while (x < S) { let w = (0.6 + r() * 0.95) * k; if (S - x - w < 0.6 * k) w = S - x; const t = r();
+      g.fillStyle = `rgba(${84 + t * 52 | 0},${84 + t * 50 | 0},${90 + t * 48 | 0},.55)`; g.fillRect(x, 0, w * 0.5, S); g.fillStyle = `rgba(16,16,20,${0.12 + t * 0.18})`; g.fillRect(x + w * 0.62, 0, w * 0.38, S); g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(x, 0, 0.07 * k, S);
+      g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 0.05 * k; g.beginPath(); for (let y = (0.4 + r() * 2) * k; y < S - 0.3 * k; y += (1 + r() * 2.4) * k) { g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y + 0.13 * k, x + w, y); } g.stroke(); x += w; }
+  }
+  const pat = g0.createPattern(cv, 'repeat'); if (!pat || !pat.setTransform) return null; B.cv[zi] = cv; return B.pat[zi] = pat;
+}
+// 2 · La franja de roca del borde (al hornear la tesela; X e Y ya en píxeles). lista = tramos con su zona (r.roca)
+function rocaBordeP(g, lista, PX, Y, R, y0, y1) {
+  for (let zi = 0; zi < 5; zi++) {
+    const Ls = lista.filter(r => r.roca === zi); if (!Ls.length) continue;
+    const [b0, b1] = ROCA_CUEVA[zi].banda, franja = f => {   // del borde hacia la roca, con el fondo irregular
+      const P = new Path2D();
+      for (const r of Ls) { const p = r.p, n = r.n, pt = i => { const b = i * 4, x = p[b], y = p[b + 1], d = f * (b0 + b1 * rT(x / 2.2, y / 2.2, 61)); return [PX(x + p[b + 2] * d), Y(y + p[b + 3] * d)]; };
+        P.moveTo(PX(p[0] - p[2] * 0.3), Y(p[1] - p[3] * 0.3)); for (let i = 1; i < n; i++) { const b = i * 4; P.lineTo(PX(p[b] - p[b + 2] * 0.3), Y(p[b + 1] - p[b + 3] * 0.3)); }
+        for (let i = n - 1; i >= 0; i--) { const [x, y] = pt(i); P.lineTo(x, y); } P.closePath(); }
+      return P;
+    };
+    const F1 = franja(1), cada = (paso, sem, prob, f) => {   // puntos a lo largo del borde, siempre los mismos en el mundo
+      for (const r of Ls) for (let i = 1; i < r.n - 1; i++) { const b = i * 4, x = r.p[b], y = r.p[b + 1]; if (y < y0 - 2.5 || y > y1 + 2.5) continue; const h = hT(Math.round(x * paso), Math.round(y * paso), sem); if (h < prob) f(x, y, r.p[b + 2], r.p[b + 3], h / prob, Math.round(x * 13 + y * 29)); } };
+    g.save();
+    if (zi === 0) {
+      g.fillStyle = 'rgba(190,178,146,.34)'; g.fill(franja(1.35)); g.fillStyle = 'rgba(206,196,166,.5)'; g.fill(F1); g.fillStyle = 'rgba(226,218,192,.5)'; g.fill(franja(0.4));
+      g.clip(F1);   // coladas: líneas que siguen el borde, como cera que ha escurrido
+      for (const [f, a, w] of [[0.22, 0.3, 0.05], [0.5, 0.24, 0.06], [0.8, 0.2, 0.05]]) { g.strokeStyle = `rgba(118,100,70,${a})`; g.lineWidth = Math.max(1, w * R); g.beginPath();
+        for (const r of Ls) for (let i = 0; i < r.n; i++) { const b = i * 4, x = r.p[b], y = r.p[b + 1], d = f * (0.7 + 1.1 * rT(x / 1.4, y / 1.4, 62)); i ? g.lineTo(PX(x + r.p[b + 2] * d), Y(y + r.p[b + 3] * d)) : g.moveTo(PX(x + r.p[b + 2] * d), Y(y + r.p[b + 3] * d)); } g.stroke(); }
+      cada(2.2, 63, 0.16, (x, y, ca, sa, h, id) => { const d = 0.3 + hT(id, 1, 64) * 1.2, rr = (0.08 + hT(id, 2, 65) ** 2 * 0.34) * R; manchaP(g, PX(x + ca * d), Y(y + sa * d), rr, rr * 0.8, id, 10, 0.14); g.fillStyle = 'rgba(88,72,48,.5)'; g.fill(); g.fillStyle = 'rgba(244,238,216,.35)'; g.beginPath(); g.ellipse(PX(x + ca * d), Y(y + sa * d) + rr * 0.7, rr * 0.7, rr * 0.18, 0, 0, 6.283); g.fill(); });
+    } else if (zi === 1 || zi === 2) {   // capas o columnas: un dibujo preparado una vez, fijo en el mundo
+      const pb = patronBordeC(zi, g), k = BORDE_CUEVA.px / BORDE_CUEVA.m; if (pb) { pb.setTransform(new DOMMatrix().translate(PX(0), Y(0)).scale(R / k)); g.fillStyle = pb; g.fill(F1); }
+    } else if (zi === 3) {
+      g.fillStyle = 'rgba(20,20,26,.55)'; g.fill(franja(1.5)); g.fillStyle = 'rgba(17,17,22,.95)'; g.fill(F1);
+      cada(3.1, 91, 0.5, (x, y, ca, sa, h, id) => { const d = 0.05 + hT(id, 1, 92) * 0.75, rr = (0.15 + hT(id, 2, 93) * 0.26) * R, cx = PX(x + ca * d), cy = Y(y + sa * d);
+        g.fillStyle = 'rgb(56,58,76)'; g.beginPath(); g.arc(cx, cy, rr, 0, 6.283); g.fill();
+        g.fillStyle = `rgba(188,202,244,${0.55 + h * 0.4})`; g.beginPath(); g.ellipse(cx - rr * 0.3, cy - rr * 0.38, rr * 0.34, rr * 0.2, -0.6, 0, 6.283); g.fill(); });
+    } else {
+      g.fillStyle = 'rgba(52,86,68,.5)'; g.fill(franja(1.3)); g.fillStyle = 'rgba(62,104,82,.72)'; g.fill(F1); g.clip(F1);
+      cada(1.6, 95, 0.4, (x, y, ca, sa, h, id) => { const d = hT(id, 1, 96) * 2.4, rr = (0.3 + hT(id, 2, 97) * 0.7) * R; manchaP(g, PX(x + ca * d), Y(y + sa * d), rr, rr * 0.55, id, 9, 0.3, hT(id, 3, 98) * 3); g.fillStyle = h < 0.5 ? 'rgba(22,44,36,.5)' : 'rgba(128,176,142,.3)'; g.fill(); });
+      cada(1.6, 99, 0.13, (x, y, ca, sa, h, id) => { let a = Math.atan2(sa, ca) + (hT(id, 4, 41) - 0.5) * 1.6, u = x, v = y; g.strokeStyle = `rgba(236,244,234,${0.5 + hT(id, 5, 42) * 0.4})`; g.lineWidth = Math.max(1, (0.03 + hT(id, 6, 43) ** 2 * 0.13) * R); g.beginPath(); g.moveTo(PX(u), Y(v)); for (let q = 0; q < 8; q++) { a += (hT(id, q, 44) - 0.5) * 0.9; u += Math.cos(a) * 0.45; v += Math.sin(a) * 0.45; g.lineTo(PX(u), Y(v)); } g.stroke(); });
+    }
+    g.restore();
+  }
+}
+// Nódulos de manganeso medio hundidos en la arcilla (Abisal) y gravilla (Batial), sobre el sedimento ya pintado
+function sueloCuevaP(g, lista, PX, Y, R, y0, y1) {
+  for (const r of lista) { if (r.roca !== 3 && r.roca !== 2) continue; const nod = r.roca === 3;
+    for (let i = 1; i < r.n - 1; i++) { const b = i * 4, x = r.p[b], y = r.p[b + 1], sa = r.p[b + 3]; if (sa < 0.55 || y < y0 - 1 || y > y1 + 1) continue;
+      const h = hT(Math.round(x * 3.3), Math.round(y * 3.3), 51); if (h > (nod ? 0.4 : 0.6) || factorMascaraT(r.M, x, y) < 0.99) continue;
+      const rr = (nod ? 0.09 + h * 0.3 : 0.05 + h * 0.12) * R, cx = PX(x + r.p[b + 2] * 0.07), cy = Y(y + sa * 0.07);
+      g.fillStyle = nod ? 'rgb(24,21,24)' : `rgba(${34 + h * 90 | 0},${34 + h * 88 | 0},${38 + h * 88 | 0},.95)`; manchaP(g, cx, cy, rr, rr * 0.8, Math.round(x * 17), 8, 0.18); g.fill(); g.fillStyle = 'rgba(200,206,226,.3)'; g.beginPath(); g.ellipse(cx - rr * 0.25, cy - rr * 0.35, rr * 0.4, rr * 0.18, -0.3, 0, 6.283); g.fill(); } }
+}
+// 3 · Las formaciones de cada zona (coordenadas «colgando», en metros: 0 = la roca, +y hacia la punta; todas llevan su raíz)
+const CALCITA = { base: [196, 184, 152], som: 0.5, oxido: 0.35, poros: false };
+function pintarLaja(g, W, L, r, gruesa) {   // resto de capas rotas: losas de ancho desigual, algo desplazadas
+  const col = [[136, 116, 86], [106, 98, 86], [152, 136, 106], [92, 88, 82], [120, 98, 72]], hs = []; let H = 0; while (H < L) { const h = 0.22 + r() * 0.5; hs.push(h); H += h; }
+  g.fillStyle = 'rgb(92,82,66)'; g.fillRect(-W * 1.5, -RAIZ_FORM, W * 3, RAIZ_FORM + 0.05);
+  let y = 0, des = 0; const lado = r() < 0.5 ? -1 : 1, k0 = r() * 5 | 0;
+  hs.forEach((h0, i) => { const h = h0 * L / H, t = y / L, w = W * (gruesa ? 1.5 : 1.3) * Math.pow(1 - t, 0.55) * (0.86 + r() * 0.3) + 0.06; des += lado * r() * W * 0.12; const a = des - w * (0.75 + r() * 0.5), b = des + w * (0.75 + r() * 0.5), c = col[(k0 + i * 2 + (r() * 2 | 0)) % 5], ch = Math.min(0.12, h * 0.4);
+    const gx = g.createLinearGradient(a, 0, b, 0); gx.addColorStop(0, txtRGB(mezRGB(c, [230, 224, 206], 0.22))); gx.addColorStop(0.5, txtRGB(c)); gx.addColorStop(1, txtRGB(c.map(v => Math.round(v * 0.42))));
+    g.fillStyle = gx; g.beginPath(); g.moveTo(a + r() * ch, y - 0.03); g.lineTo(b - r() * ch, y - 0.03); g.lineTo(b, y + h * (0.3 + r() * 0.4)); g.lineTo(b - r() * w * 0.5, y + h); g.lineTo(des + (r() - 0.5) * w, y + h * (0.95 + r() * 0.25)); g.lineTo(a + r() * w * 0.4, y + h); g.lineTo(a - r() * 0.05, y + h * (0.3 + r() * 0.4)); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,.42)'; g.lineWidth = 0.045; g.beginPath(); g.moveTo(a + ch, y + h * 0.97); g.lineTo(b - ch, y + h * 0.95); g.stroke(); y += h; });
+  sombraRaiz(g, W, L);
+}
+function pintarRacimo(g, W, L, r) {   // racimo de manganeso: bolas negras cada vez más pequeñas hacia la punta
+  g.fillStyle = 'rgb(20,20,26)'; g.beginPath(); g.moveTo(-W * 1.5, -RAIZ_FORM); g.lineTo(W * 1.5, -RAIZ_FORM); g.lineTo(W * 1.1, 0.1); g.lineTo(0, L * 0.8); g.lineTo(-W * 1.1, 0.1); g.closePath(); g.fill();
+  const n = 26 + (r() * 14 | 0), B = []; for (let i = 0; i < n; i++) { const t = Math.pow(r(), 1.25), w = W * 1.25 * (1 - t * 0.8); B.push([(r() - 0.5) * 2 * w, t * L * 0.88 - 0.1, (0.13 + r() * 0.2) * (1 - t * 0.45) * (0.7 + W * 0.5)]); }
+  B.sort((a, b) => a[2] - b[2]).reverse();
+  for (const [x, y, q] of B) { const d = g.createRadialGradient(x - q * 0.35, y - q * 0.4, q * 0.05, x, y, q); d.addColorStop(0, 'rgb(190,202,240)'); d.addColorStop(0.2, 'rgb(96,102,132)'); d.addColorStop(0.6, 'rgb(48,50,66)'); d.addColorStop(1, 'rgb(16,16,22)'); g.fillStyle = d; g.beginPath(); g.arc(x, y, q, 0, 6.283); g.fill(); }
+  sombraRaiz(g, W, L);
+}
+function pintarAguja(g, W, L, r, gruesa) {   // aguja blanca de carbonato y brucita: varias puntas juntas, con rebordes
+  const una = (x0, w, l) => { const n = 14, I = [], D = [], tw = (r() - 0.5) * l * 0.16; for (let i = 0; i <= n; i++) { const t = i / n, q = w * Math.pow(1 - t, 0.7) * (1 + 0.3 * Math.max(0, Math.sin(t * 11 + x0 * 9 + t * t * 6)) * (1 - t)) + 0.03; I.push([x0 + tw * t * t - q, t * l]); D.push([x0 + tw * t * t + q, t * l]); }
+    const gx = g.createLinearGradient(x0 - w, 0, x0 + w, 0); gx.addColorStop(0, 'rgb(240,246,238)'); gx.addColorStop(0.45, 'rgb(206,220,208)'); gx.addColorStop(1, 'rgb(104,130,120)');
+    g.fillStyle = gx; g.beginPath(); g.moveTo(x0 - w * 1.5, -RAIZ_FORM); for (const p of I) g.lineTo(p[0], p[1]); for (let i = n; i >= 0; i--) g.lineTo(D[i][0], D[i][1]); g.lineTo(x0 + w * 1.5, -RAIZ_FORM); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(70,96,84,.4)'; g.lineWidth = 0.035; for (let i = 1; i < n - 1; i++) { if (r() < 0.55) continue; const u = r() * 0.5, v = u + 0.25 + r() * 0.5, y = I[i][1] + r() * 0.1, X = q => I[i][0] + (D[i][0] - I[i][0]) * Math.min(1, q); g.beginPath(); g.moveTo(X(u), y); g.quadraticCurveTo(X((u + v) / 2), y + 0.1, X(v), y + 0.02); g.stroke(); }
+    g.fillStyle = 'rgba(70,104,86,.22)'; for (let q = 0; q < 5; q++) { const i = 1 + (r() * (n - 3) | 0), x = I[i][0] + (D[i][0] - I[i][0]) * (0.3 + r() * 0.6); g.beginPath(); g.ellipse(x, I[i][1], w * 0.12 + 0.02, l * (0.04 + r() * 0.07), 0, 0, 6.283); g.fill(); } };
+  const n = 2 + (r() * 3 | 0); for (let i = 0; i < n; i++) una((r() - 0.5) * W * 2, W * (0.28 + r() * 0.3), L * (0.35 + r() * 0.4)); una(0, W * (gruesa ? 0.75 : 0.6), L);
+  sombraRaiz(g, W, L * 0.6);
+}
+function sombraRaiz(g, W, L) { g.save(); g.globalCompositeOperation = 'source-atop'; const d = g.createLinearGradient(0, -0.7, 0, L * 0.45); d.addColorStop(0, 'rgba(0,0,0,.5)'); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(-W * 3 - 1, -RAIZ_FORM - 0.2, W * 6 + 2, L * 0.45 + RAIZ_FORM + 0.2); g.restore(); }
+function pintarFormacionZona(zi, g, W, L, gruesa, r, base, principal) {
+  if (zi === 1) pintarLaja(g, W, L, r, gruesa); else if (zi === 3) pintarRacimo(g, W, L, r); else if (zi === 4) pintarAguja(g, W, L, r, gruesa);
+  else pintarFormacion(g, W, L, gruesa, r, zi === 0 ? (principal ? CALCITA.base : CALCITA.base.map(v => Math.round(v * 0.88))) : base, principal, zi === 0 ? CALCITA : null);
+}
 // Lo que se pinta en la tesela de la pared a lo largo del borde de las cuevas de ese lado. La tesela está en
 // coordenadas «u» (en la derecha, u = −x y se estampa en espejo). Todo se pinta del lado de la roca o centrado en el
 // borde: el relleno del agua de la cueva, que va encima, tapa lo que cae dentro del túnel.
 function bordesCuevaP(g, X, Y, R, lado, y0, y1) {
   const m = 3, U = lado < 0 ? 1 : -1, lista = [];
   for (const c of Fosa.cuevas()) if (c.lado === lado && c.maxY > y0 - m && c.minY < y1 + m)
-    for (const r of talladoCueva(c).runs) if (r.y1 > y0 - m && r.y0 < y1 + m) lista.push(r);
+    for (const r of talladoCueva(c).runs) if (r.y1 > y0 - m && r.y0 < y1 + m) { r.roca = rocaDe(c); lista.push(r); }   // v458: la roca de su zona
   for (const c of Fosa.cuevas()) { const g = c.lado === lado && c._gruta;   // v291: el borde de la gruta abierta
-    if (g && g.abierta && g.maxY > y0 - m && g.minY < y1 + m) for (const r of (g.talla || tallaGruta(c, g)).runs) if (r.y1 > y0 - m && r.y0 < y1 + m) lista.push(r); }
+    if (g && g.abierta && g.maxY > y0 - m && g.minY < y1 + m) for (const r of (g.talla || tallaGruta(c, g)).runs) if (r.y1 > y0 - m && r.y0 < y1 + m) { r.roca = rocaDe(c); lista.push(r); } }
   if (!lista.length) return;
   const z = zonaPared((y0 + y1) / 2), PX = x => X(U * x);
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
+  rocaBordeP(g, lista, PX, Y, R, y0, y1);   // v458
   // 1. Sombra junto al hueco (oclusión): tres trazos superpuestos sobre el borde; el agua tapa su mitad interior
   const borde = new Path2D();
   for (const r of lista) { const p = r.p; borde.moveTo(PX(p[0]), Y(p[1])); for (let i = 1; i < r.n; i++) borde.lineTo(PX(p[i * 4]), Y(p[i * 4 + 1])); }
   for (const [w, a] of [[3, 0.12], [1.8, 0.16], [0.9, 0.2], [0.4, 0.2]]) { g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = w * R; g.stroke(borde); }
   // 2. Techos (roca encima del agua): sombra más marcada · paredes: canto claro a trozos · suelos: capa de sedimento
   const techo = new Path2D(), canto = new Path2D(), sed = new Path2D(), sedL = new Path2D(), grietas = new Path2D();
-  const colSed = z.id === 'abi' ? [118, 110, 96] : z.id === 'had' ? [150, 150, 136] : [170, 160, 132];
+  const rz = lista[0].roca, colSed = rz >= 0 ? ROCA_CUEVA[rz].sed : z.id === 'abi' ? [118, 110, 96] : z.id === 'had' ? [150, 150, 136] : [170, 160, 132];
   const espesor = (x, y, sa) => (0.1 + 0.34 * rT(x / 3, y / 3, 9)) * clamp((sa - 0.3) / 0.4, 0, 1);
   for (const r of lista) {
     const p = r.p; let enT = false, enC = false, enS = false;
@@ -11811,11 +11975,12 @@ function bordesCuevaP(g, X, Y, R, lado, y0, y1) {
     }
   }
   g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 0.7 * R; g.stroke(techo);
-  g.fillStyle = rgbP(colSed, 0.82); g.fill(sed);
+  g.fillStyle = rgbP(colSed, rz >= 0 ? ROCA_CUEVA[rz].sedA : 0.82); g.fill(sed);
   g.strokeStyle = rgbP(mezclaP(colSed, [255, 255, 255], 0.25), 0.5); g.lineWidth = Math.max(1, R * 0.05); g.stroke(sedL);
   g.strokeStyle = rgbP(z.cla, 0.4); g.lineWidth = Math.max(1, R * 0.07); g.stroke(canto);
   g.strokeStyle = 'rgba(0,0,0,.42)'; g.lineWidth = Math.max(1, R * 0.05); g.stroke(grietas);
   g.lineCap = 'butt'; g.lineJoin = 'miter';
+  sueloCuevaP(g, lista, PX, Y, R, y0, y1);   // v458
   // 3. Oquedades y clastos en el primer metro de roca (lo que la luz de los focos alcanza a ver de la pared)
   const cO = rgbP(z.osc, 0.55), cC = rgbP(z.cla, 0.32);
   for (const r of lista) {
@@ -12394,9 +12559,15 @@ function render(dt) {
       ga.addColorStop(0, colorTabla(BAL.agua.colores, c.minY)); ga.addColorStop(1, colorTabla(BAL.agua.colores, c.maxY));
       const Gr = grutaCueva(c);   // v291
       if (Gr && T && !Gr.abierta && Gr.M.y > yTop - 15 && Gr.M.y < yBot + 15) dibujarParedFalsa(Gr);
-      ctx.fillStyle = ga; ctx.fill(T ? T.camino : pc);
-      if (Gr && Gr.abierta && T && Gr.maxY > yTop - 5 && Gr.minY < yBot + 5) { ctx.fill((Gr.talla || tallaGruta(c, Gr)).camino); dibujarInteriorGruta(Gr); }
-      if (c.formaciones && c.formaciones.length && c.camara.cy + c.camara.R > yTop && c.camara.cy - c.camara.R < yBot) {
+      const zr = T ? rocaDe(c) : -1, pat = zr >= 0 ? fondoCueva(zr) : null;
+      if (pat) {   // v458: el agua y, sobre ella, el relieve del fondo del túnel
+        ctx.save(); ctx.clip(T.camino); const vx = -sx(0) / E, vy = -sy(0) / E, vw = W / E, vh = H / E;
+        ctx.fillStyle = ga; ctx.fillRect(vx, vy, vw, vh); ctx.globalAlpha = FONDO_CUEVA.alfa[zr]; ctx.fillStyle = pat; ctx.fillRect(vx, vy, vw, vh); ctx.globalAlpha = 1;
+        if (c.formaciones && c.formaciones.length && formEnVista(c, yTop, yBot)) { ctx.setTransform(1, 0, 0, 1, 0, 0); dibujarFormaciones(c, sx, sy, E, yTop, yBot, null); }
+        ctx.restore(); ctx.fillStyle = ga;
+      } else { ctx.fillStyle = ga; ctx.fill(T ? T.camino : pc); }
+      if (Gr && Gr.abierta && T && Gr.maxY > yTop - 5 && Gr.minY < yBot + 5) { const cg = (Gr.talla || tallaGruta(c, Gr)).camino; ctx.fill(cg); if (pat) { ctx.globalAlpha = FONDO_CUEVA.alfa[zr]; ctx.fillStyle = pat; ctx.fill(cg); ctx.globalAlpha = 1; } dibujarInteriorGruta(Gr); }
+      if (!pat && c.formaciones && c.formaciones.length && formEnVista(c, yTop, yBot)) {
         ctx.clip(T ? T.camino : pc); ctx.setTransform(1, 0, 0, 1, 0, 0);   // la raíz se corta en el contorno que se ve
         dibujarFormaciones(c, sx, sy, E, yTop, yBot, null);   // estalactitas de lava de la cámara
       }
@@ -13181,7 +13352,7 @@ function pegarCasco(c, chV, DT, FS, rot, der, I) {
 //  Acorazado: gris pavonado, placas atornilladas bien marcadas y la roda reforzada.
 const ESTILO_CHASIS = {
   explorador:  { casco: ['#6aa4af', '#4a8490', '#2f5f6a', '#132a30'], joroba: ['#4f8692', '#2a4f58'], gondola: ['#3e6670', '#16292e'] },
-  polivalente: { casco: ['#d9b85e', '#b8913a', '#7c5d22', '#2a1f0c'], joroba: ['#c9a650', '#7a5c22'], gondola: ['#8f7436', '#2e2410'] },
+  polivalente: { casco: ['#f7cf4c', '#e0a91c', '#966610', '#2e1f08'], joroba: ['#ecbd35', '#916713'], gondola: ['#ad841d', '#342508'] },   // v460: más vivo (antes, mostaza)
   ligero:      { casco: ['#eef1ee', '#c9d1d0', '#8e9a9b', '#2f3a3d'], joroba: ['#e2e7e5', '#9aa6a7'], gondola: ['#a9b4b5', '#3a4547'] },
   carguero:    { casco: ['#8fb57a', '#6a955a', '#44673b', '#172612'], joroba: ['#7ea56b', '#40613a'], gondola: ['#5d7f50', '#1b2b16'] },
   acorazado:   { casco: ['#8c969d', '#69737a', '#454e54', '#171c1f'], joroba: ['#7a858c', '#3f484e'], gondola: ['#5a646a', '#1c2226'] } };
@@ -13549,6 +13720,28 @@ function transicionSub(c, chV, EC) {
   c.fillStyle = gb; rr(c, -5.12, -r0 - 0.04, 0.12, 2 * r0 + 0.08, 0.04); c.fill(); c.strokeStyle = '#0c1214'; c.lineWidth = 0.022; c.stroke();
   c.fillStyle = '#c3c9c6'; for (let k = 0; k < 7; k++) { const y = -r0 + 0.12 + k * (2 * r0 - 0.24) / 6; c.beginPath(); c.arc(-5.06, y, 0.022, 0, 6.283); c.fill(); }
 }
+// v460 · Mugre de barco de trabajo: se junta donde el agua no la lava (juntas, esquinas de las chapas, bajo la rejilla y el
+// ojo de buey) y baja en chorretones. Siempre la misma en cada chasis; en el Ligero, blanco, menos.
+function mugreCasco(c, chV) {
+  const r = mulberry32({ explorador: 4601, polivalente: 4602, ligero: 4603, carguero: 4604, acorazado: 4605 }[chV] || 4601), F = chV === 'ligero' ? 0.62 : chV === 'acorazado' ? 0.8 : 1;
+  const OSC = '22,15,10', OX = '116,58,24', xs = [-4.75, -3.0, -1.25, 0.55, 1.25], yA = x => -0.47 - (x + 4.8) * 0.0083, yB = x => 0.6;
+  const banda = (x0, y0, x1, y1, ver, a, col = OSC) => { const g = ver ? c.createLinearGradient(x0, 0, x1, 0) : c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, `rgba(${col},${a * F})`); g.addColorStop(0.35, `rgba(${col},${a * F * 0.42})`); g.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = g; c.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); };
+  // bajo cada junta horizontal, por tramos de distinta fuerza (nunca una raya entera igual)
+  for (let x = -4.75; x < 1.2;) { const w = 0.25 + r() * 0.6; banda(x, -0.46, x + w, -0.46 + 0.1 + r() * 0.13, false, 0.18 + r() * 0.24); if (chV !== 'polivalente') banda(x, 0.6, x + w, 0.6 - 0.08 - r() * 0.14, false, 0.14 + r() * 0.24); x += w; }
+  for (const x of xs.slice(1, 4)) for (let y = -1.45; y < 0.55;) { const h = 0.2 + r() * 0.4; if (x !== -1.25 || y < -0.55) { banda(x, y, x - 0.09 - r() * 0.1, y + h, true, 0.14 + r() * 0.22); banda(x, y, x + 0.07 + r() * 0.08, y + h, true, 0.1 + r() * 0.18); } y += h; }
+  // esquinas de las chapas
+  for (const x of xs) for (const y of [-1.45, -0.44, 0.56]) { if (r() < 0.25) continue; const q = 0.16 + r() * 0.2, g = c.createRadialGradient(x, y, 0, x, y, q); g.addColorStop(0, `rgba(${r() < 0.4 ? OX : OSC},${0.4 * F})`); g.addColorStop(1, `rgba(${OSC},0)`); c.fillStyle = g; c.fillRect(x - q, y - q, 2 * q, 2 * q); }
+  // chorretones: finos, de largo desigual, algo más anchos arriba; nacen de una junta, un remache o una pieza
+  const chorro = (x, y, l, w, col, a) => { const g = c.createLinearGradient(0, y, 0, y + l); g.addColorStop(0, `rgba(${col},${a * F})`); g.addColorStop(0.55, `rgba(${col},${a * F * 0.5})`); g.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = g; c.beginPath(); c.moveTo(x - w / 2, y); c.lineTo(x + w / 2, y); c.quadraticCurveTo(x + w * 0.35, y + l * 0.5, x + w * 0.1, y + l); c.lineTo(x - w * 0.12, y + l); c.quadraticCurveTo(x - w * 0.3, y + l * 0.5, x - w / 2, y); c.closePath(); c.fill(); };
+  for (let n = 0; n < 32; n++) { const x = -4.6 + r() * 5.7, arr = r() < 0.55; chorro(x, arr ? -0.44 : -1.36, 0.08 + r() ** 1.8 * 0.72, 0.025 + r() * 0.07, r() < 0.5 ? OX : OSC, 0.2 + r() * 0.36); }
+  for (let n = 0; n < 9; n++) chorro(-4.4 + r() * 5.4, 0.7, 0.15 + r() * 0.3, 0.03 + r() * 0.05, r() < 0.5 ? '40,14,8' : OX, 0.4 + r() * 0.3);
+  { const rx = REJILLA_DX[chV] || 0, ry = REJILLA_DY[chV] || 0; for (let n = 0; n < 5; n++) chorro(-2.54 + rx + r() * 0.93, -0.38 + ry, 0.1 + r() ** 2 * 0.62, 0.035 + r() * 0.07, r() < 0.65 ? OSC : OX, 0.3 + r() * 0.3); }
+  for (let n = 0; n < 4; n++) chorro(-0.92 + r() * 0.34, -0.67, 0.1 + r() ** 1.5 * 0.42, 0.03 + r() * 0.05, r() < 0.5 ? OSC : OX, 0.36 + r() * 0.24);   // y bajo el ojo de buey
+  // la sombra propia de la mitad de abajo, más marcada: el casco pesa
+  const gs = c.createLinearGradient(0, -0.1, 0, 1.22); gs.addColorStop(0, 'rgba(0,6,10,0)'); gs.addColorStop(0.45, 'rgba(0,6,10,.15)'); gs.addColorStop(1, 'rgba(0,6,10,.34)'); c.fillStyle = gs; c.fillRect(-5, -0.1, 10, 1.4);
+}
 function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
   const EC = ESTILO_CHASIS[chV] || ESTILO_CHASIS.explorador;
   // v166: aletas del timón con volumen (degradado y canto de ataque iluminado)
@@ -13745,10 +13938,11 @@ function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
     c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(-5, 0.65, 10, 0.025); }
   // marca pintada de cada chasis, a media altura del costado
   if (chV === 'polivalente') {   // franja amarilla con galones negros de peligro
-    c.fillStyle = '#e6b733'; c.fillRect(-5, 0.35, 6.4, 0.2);
-    c.save(); c.beginPath(); c.rect(-5, 0.35, 6.4, 0.2); c.clip(); c.fillStyle = '#1d1a12';
-    for (let x = -5; x < 1.5; x += 0.36) { c.beginPath(); c.moveTo(x, 0.55); c.lineTo(x + 0.17, 0.35); c.lineTo(x + 0.29, 0.35); c.lineTo(x + 0.12, 0.55); c.closePath(); c.fill(); }
-    c.restore();
+    // v460: más grandes (se leen de lejos), entre el nombre y la flotación
+    const g0 = 0.27, g1 = 0.6; c.fillStyle = '#f0b92a'; c.fillRect(-5, g0, 6.4, g1 - g0);
+    c.save(); c.beginPath(); c.rect(-5, g0, 6.4, g1 - g0); c.clip(); c.fillStyle = '#1a1710';
+    for (let x = -5.3; x < 1.6; x += 0.56) { c.beginPath(); c.moveTo(x, g1); c.lineTo(x + 0.3, g0); c.lineTo(x + 0.57, g0); c.lineTo(x + 0.27, g1); c.closePath(); c.fill(); }
+    c.fillStyle = 'rgba(16,12,8,.75)'; c.fillRect(-5, g0, 6.4, 0.022); c.restore();
   } else if (chV === 'ligero') {   // doble franja naranja de carreras que sube hacia la proa
     c.fillStyle = '#ef6e45'; c.beginPath(); c.moveTo(-5, 0.31); c.lineTo(1.4, 0.25); c.lineTo(1.4, 0.38); c.lineTo(-5, 0.44); c.closePath(); c.fill();
     c.beginPath(); c.moveTo(-5, 0.49); c.lineTo(1.4, 0.43); c.lineTo(1.4, 0.49); c.lineTo(-5, 0.55); c.closePath(); c.fill();
@@ -13835,6 +14029,7 @@ function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
   for (const [cx, cy, w, l, a] of [[-3.1, -0.36, 0.09, 0.75, 0.6], [-1.35, -0.36, 0.07, 0.55, 0.5], [-2.2, -0.5, 0.06, 0.4, 0.45], [0.45, -0.38, 0.08, 0.85, 0.55], [-3.9, 0.72, 0.07, 0.42, 0.5], [-0.6, 0.72, 0.06, 0.35, 0.45], [0.9, -1.2, 0.06, 0.6, 0.4], [-4.1, -1.2, 0.05, 0.5, 0.4]]) {
     c.globalAlpha = a; c.drawImage(sC, cx - w / 2, cy, w, l); }
   c.globalAlpha = 1;
+  mugreCasco(c, chV);   // v460
   // desconchones: la pintura saltada deja ver la imprimación roja
   c.fillStyle = 'rgba(150,62,40,.7)';
   for (const [dx, dy, k] of [[-4.4, -0.7, 1], [-1.9, 1.0, 0.8], [0.95, -0.2, 0.7], [-2.85, 0.15, 0.6]]) { c.beginPath(); c.moveTo(dx, dy); c.lineTo(dx + 0.12 * k, dy - 0.05 * k); c.lineTo(dx + 0.2 * k, dy + 0.03 * k); c.lineTo(dx + 0.09 * k, dy + 0.08 * k); c.closePath(); c.fill(); }
@@ -13896,7 +14091,7 @@ function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
   { const ox = -0.75, oy = -0.95, orr = 0.24;
     c.fillStyle = '#7a5c32'; c.beginPath(); c.arc(ox, oy, orr + 0.08, 0, 6.283); c.fill();
     c.fillStyle = 'rgba(255,232,190,.45)'; c.beginPath(); c.arc(ox, oy, orr + 0.08, Math.PI * 1.05, Math.PI * 1.6); c.arc(ox, oy, orr + 0.02, Math.PI * 1.6, Math.PI * 1.05, true); c.fill();
-    const gw = c.createRadialGradient(ox + 0.05, oy + 0.05, 0, ox, oy, orr); gw.addColorStop(0, '#f0b874'); gw.addColorStop(0.6, '#8a5a2e'); gw.addColorStop(1, '#2a1c12');
+    const gw = c.createRadialGradient(ox + 0.05, oy + 0.05, 0, ox, oy, orr); gw.addColorStop(0, '#ffe9b4'); gw.addColorStop(0.24, '#ffc765'); gw.addColorStop(0.6, '#e8862a'); gw.addColorStop(0.88, '#8f4413'); gw.addColorStop(1, '#3a1a08');   // v460: encendido
     c.fillStyle = gw; c.beginPath(); c.arc(ox, oy, orr, 0, 6.283); c.fill();
     c.strokeStyle = 'rgba(12,8,4,.55)'; c.lineWidth = 0.05; c.beginPath(); c.arc(ox, oy, orr - 0.025, 0, 6.283); c.stroke();   // v218: canto del cristal grueso
     c.fillStyle = 'rgba(230,250,255,.35)'; c.beginPath(); c.ellipse(ox - 0.08, oy - 0.08, 0.07, 0.035, -0.7, 0, 6.283); c.fill();
@@ -13989,6 +14184,10 @@ function cascoEstatico(c, chV, DT, FS, rot, der, mot = 'serie') {
       const g = c.createLinearGradient(0, y - r, 0, y); g.addColorStop(0, '#020506'); g.addColorStop(1, '#13232a');
       c.fillStyle = g; c.beginPath(); c.arc(x, y, r, Math.PI, 0); c.closePath(); c.fill(); }
   }
+  { const r = mulberry32(4610 + chV.length), F = chV === 'ligero' ? 0.6 : 1; c.save(); c.clip(joroba);   // v460
+    for (let x = -2.2; x < 1.7;) { const w = 0.2 + r() * 0.5, h = 0.06 + r() * 0.1, g = c.createLinearGradient(0, -1.48, 0, -1.5 - h); g.addColorStop(0, `rgba(22,15,10,${(0.25 + r() * 0.25) * F})`); g.addColorStop(1, 'rgba(22,15,10,0)'); c.fillStyle = g; c.fillRect(x, -1.5 - h, w, h + 0.02); x += w; }
+    for (let k = 0; k < 9; k++) { const x = k < 6 ? -1.24 + (k >> 1) * 0.5 + r() * 0.22 : -1.9 + r() * 3.3, y = k < 6 ? -1.74 : -2.1, l = 0.08 + r() * 0.2, w = 0.025 + r() * 0.04, g = c.createLinearGradient(0, y, 0, y + l); g.addColorStop(0, `rgba(${r() < 0.5 ? '116,58,24' : '22,15,10'},${(0.3 + r() * 0.25) * F})`); g.addColorStop(1, 'rgba(22,15,10,0)'); c.fillStyle = g; c.fillRect(x, y, w, l); }
+    c.restore(); }
   mastilSub(c, EC, chV);   // v410 (v413: con el chasis, por el pie del Ligero): el mástil con su carenado, la luz de navegación y las antenas
   escotillaSub(c, EC);   // v408: la escotilla de acceso, a la escala del piloto
   piezasChasis(c, chV, DT, EC);   // v218: parte 2
@@ -14373,7 +14572,9 @@ function dibujarSub(x, y, E, s, I, c = ctx) {   // c: contexto donde dibujar (ju
   luzLomoSub(c, s, chV, DT);   // v406: filo de luz en el lomo y la panza en sombra
   dibujarEstadosSub(c, s, I, chV, DT, siluetaSub(chV, DT));   // v218: daños, estrés, lastre y turbo
   const falloE = !!(I.fallo && I.fallo.luces > 0);
-  if (falloE) { c.fillStyle = 'rgba(10,7,4,.78)'; c.beginPath(); c.arc(-0.75, -0.95, 0.25, 0, 6.283); c.fill(); }   // v218: sin corriente, el ojo de buey se apaga
+  // v460: la luz del ojo de buey se derrama un poco por la chapa (una imagen); sin corriente, o en un pecio, apagado
+  if (!falloE && !I.pecio) { c.save(); c.globalCompositeOperation = 'lighter'; pintarSprite(c, spriteRadial('subOjoCasco', [[0, 'rgba(255,186,92,.55)'], [0.3, 'rgba(255,160,66,.36)'], [0.6, 'rgba(255,140,50,.12)'], [1, 'rgba(255,130,40,0)']]), -0.75, -0.95, 0.72, 0.72, 0.5); c.restore(); }
+  if (falloE || I.pecio) { c.fillStyle = 'rgba(10,7,4,.86)'; c.beginPath(); c.arc(-0.75, -0.95, 0.25, 0, 6.283); c.fill(); }   // v218: sin corriente, el ojo de buey se apaga
   if (FS.ventral) { c.fillStyle = (luzOn && I.ventral) ? '#fff6d2' : '#4d5556'; c.beginPath(); c.ellipse(2.8, 1.43, 0.24, 0.1, 0, 0, 6.283); c.fill(); }
   { const on = Math.sin((I.t || 0) * 2.6) > 0.55; c.fillStyle = on ? '#ff5a45' : 'rgba(106,42,34,.6)'; c.beginPath(); c.arc(-1.75, -3.08, 0.042, 0, 6.283); c.fill();   // v410: dentro de su farol
     if (on) pintarSprite(c, SPR_SUB.rojo, -1.75, -3.08, 0.35, 0.35, 0.8); }
@@ -20050,6 +20251,37 @@ const LAB_CUEVA = { pRama: 1.5, ramasMas: 5, nivelesMas: 1, lazos: [2, 3, 3, 4, 
 // Radios en metros (boca 25 m de alto, mínimo ~15 m) · paso del recorrido · muro = roca mínima entre túneles distintos · boca = metros rectos de entrada
 const CUEVA = { entrada: 12.5, minimo: 7.3, camara: 10.5, paso: 2.5, muro: 5, boca: 30 };
 const CELDA_CUEVA = 30;
+// v456 y v457 (partidas nuevas): la forma de las cuevas según la zona. Los túneles son igual de estrechos; cambia el esqueleto.
+//   · Fótica, «gruta»: la primera y la más sencilla. Túnel sinuoso con bolsas, pocos ramales y 2 o 3 salas.
+//   · Mesopelágica, «pisos»: tres pisos de galerías casi horizontales unidos por pozos.
+//   · Batial, «pozo»: un gran pozo que baja, más ancho, con galerías a los lados.
+//   · Abisal, «red»: túneles que se cruzan una y otra vez, casi sin callejones.
+//   · Fosa, «gran laberinto»: el de siempre, a lo grande, con salas.
+// En cada zona, una de las dos cuevas (al azar) es además «enrevesada»: más ramales y más vueltas.
+// red = esqueleto propio (excavarRed); sin él, el laberinto de siempre con estos retoques: pRamaX/masRamas sobre
+// LAB_CUEVA · largoX = largo del túnel principal · vmax = metros sobre y bajo la boca · ancho/bolsas = cuánto se abre el
+// túnel sobre el mínimo · ruido = lo que culebrea · salas = [mín, máx] · pSalaRama = sala en un ramal · salaR = radio ·
+// satSala = círculos que ensanchan la sala · largoMin = largo total mínimo (veces el largo base) y finesMin = callejones
+// mínimos al tirar la cueva.
+const TOPO_CUEVA = [
+  { tipo: 'gruta', red: null, finesMin: 4, pRamaX: 0.75, masRamas: -2, largoX: 1.2, vertical: null, lc: { pPozo: 0.12, pEstrecho: 0.3, lazos: 1 },
+    ancho: 1.3, bolsas: 1, ruido: 1.1, salas: [2, 3], pSalaRama: 0.35, salaR: [12.5, 16], satSala: [3, 5], largoMin: 2.6 },
+  { tipo: 'pisos', red: 'pisos', finesMin: 4, pRamaX: 1, masRamas: 0, largoX: 1, vertical: null, lc: { lazos: 0 },
+    ancho: 1, bolsas: 0, ruido: 1, salas: [2, 3], pSalaRama: 0, salaR: [11.5, 14.5], satSala: [2, 4], largoMin: 4.2 },
+  { tipo: 'pozo', red: 'pozo', radioPozo: 10, finesMin: 5, pRamaX: 1, masRamas: 0, largoX: 1, vertical: null, lc: { lazos: 0 },
+    ancho: 1, bolsas: 0, ruido: 1, salas: [1, 2], pSalaRama: 0, salaR: [11, 14], satSala: [2, 4], largoMin: 3.9 },
+  { tipo: 'red', red: 'red', finesMin: 4, pRamaX: 1, masRamas: 0, largoX: 1, vertical: null, lc: { pEstrecho: 0.35, lazos: 0 },
+    ancho: 0.9, bolsas: 0, ruido: 1, salas: [1, 2], pSalaRama: 0, salaR: [10.5, 13], satSala: [2, 3], largoMin: 4.6 },
+  { tipo: 'granLaberinto', red: null, finesMin: 6, pRamaX: 1.5, masRamas: 5, largoX: 1.15, vertical: null, vmax: 110, lc: {},
+    ancho: 1, bolsas: 0, ruido: 1, salas: [2, 2], pSalaRama: 0.12, salaR: [11, 14], satSala: [2, 4], largoMin: 5.6 }
+];
+function perfilCueva(zi, enrevesada) {
+  const T = TOPO_CUEVA[Math.min(zi, TOPO_CUEVA.length - 1)], lc = { ...T.lc };
+  const lz = lc.lazos !== undefined ? lc.lazos : LAB_CUEVA.lazos[Math.min(zi, LAB_CUEVA.lazos.length - 1)];
+  lc.lazos = LAB_CUEVA.lazos.map(() => lz + (enrevesada ? 2 : 0));   // el generador lo lee por zona
+  if (T.red) lc.lazos = LAB_CUEVA.lazos.map(() => 0);   // la red ya trae sus vueltas
+  return { ...T, lc, enrevesada: !!enrevesada, pRamaX: T.pRamaX * (enrevesada ? 1.3 : 1), masRamas: T.masRamas + (enrevesada ? 4 : 0) };
+}
 // Oscuridad de la roca: empieza a 'desde' m de la pared y llega a 'max' a 'hasta' m
 const ROCA_OSCURA = { desde: 5, hasta: 38, max: 0.95 };
 // Tiras de degradado precalculadas (una por pared) que se estiran para pintar la oscuridad de la roca:
@@ -22794,13 +23026,16 @@ const MAPA = { celda: 0.5, margen: 60, banda: 3.5 };   // rejilla de roca/agua a
 function difAng(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; }
 function claveCelda(x, y) { return Math.floor(x / CELDA_CUEVA) * 4096 + Math.floor(y / CELDA_CUEVA); }
 Fosa.cuevas = function () {
-  if (this._c && this._cSem === G.semilla) return this._c;
+  const geo = (G.cuevasGeo | 0) >= 1;   // v456: partidas nuevas
+  if (this._c && this._cSem === G.semilla && this._cGeo === geo) return this._c;
   const mes = this.mesetas().filter(m => !m.hidro);   // las repisas de fumarolas no cuentan: se colocan después
-  if (this._c && this._cSem === G.semilla) return this._c;   // (las mesetas pueden haberlas generado ya)
+  if (this._c && this._cSem === G.semilla && this._cGeo === geo) return this._c;   // (las mesetas pueden haberlas generado ya)
   const out = [];
   BAL.zonas.forEach((z, zi) => {
     const P = PARAM_CUEVA[Math.min(zi, PARAM_CUEVA.length - 1)];
+    const ladoEnrev = mulberry32(hash2(G.semilla + 7799, zi))() < 0.5 ? -1 : 1;   // v456: cuál de las dos es la enrevesada (azar aparte)
     for (const lado of [-1, 1]) {
+      const GEO = geo ? perfilCueva(zi, lado === ladoEnrev) : null;
       const rng = mulberry32(hash2(G.semilla + 7777, zi * 2 + (lado > 0 ? 1 : 0)));
       const lo = Math.max(z.desde + 40, 60), hi = z.hasta - 40;
       // lejos de mesetas y estaciones; en la misma pared, lo bastante lejos para que dos laberintos no se crucen
@@ -22818,19 +23053,27 @@ Fosa.cuevas = function () {
       }
       // Si el laberinto sale demasiado corto o con pocos callejones, se vuelve a tirar (hasta 6 veces) y se queda el mejor
       let cueva = null;
-      for (let intento = 0; intento < 6; intento++) {
-        const c = generarCueva({ i: out.length, zi, lado, y: Math.round(y), rng, lab: (G.cuevasLab | 0) >= 1 });
+      // v456: con perfil de zona, primero que la cámara del fondo sea grande (ahí van la pieza y el taller), luego los
+      // callejones y luego el largo; hasta 10 tiradas
+      const nota = c => (c.camara && c.camara.R > CUEVA.camara ? 1e6 : 0) + Math.min(GEO.finesMin, c.fines.length) * 1e5 + Math.min(c.largoTotal, P.largo * GEO.largoMin);
+      for (let intento = 0; intento < (GEO ? 10 : 6); intento++) {
+        const c = generarCueva({ i: out.length, zi, lado, y: Math.round(y), rng, lab: (G.cuevasLab | 0) >= 1, geo: GEO });
+        if (GEO) { if (!cueva || nota(c) > nota(cueva)) cueva = c; if (nota(c) >= 1e6 + GEO.finesMin * 1e5 + P.largo * GEO.largoMin) break; continue; }
         if (!cueva || c.largoTotal > cueva.largoTotal) cueva = c;
         if (c.largoTotal >= P.largo * ((G.cuevasLab | 0) >= 1 ? LAB_CUEVA.largoMin : 2.4) && c.fines.length >= 4) break;
       }
       out.push(cueva);
     }
   });
-  this._c = out; this._cSem = G.semilla; return out;
+  this._c = out; this._cSem = G.semilla; this._cGeo = geo; return out;
 };
 function generarCueva(def) {
-  const { zi, lado, y: yE, rng } = def, P0 = PARAM_CUEVA[Math.min(zi, PARAM_CUEVA.length - 1)], LAB = !!def.lab, LC = LAB_CUEVA;
-  const P = LAB ? { ...P0, pRama: P0.pRama * LC.pRama, maxRamas: P0.maxRamas + LC.ramasMas, niveles: P0.niveles + LC.nivelesMas } : P0;
+  const { zi, lado, y: yE, rng } = def, P0 = PARAM_CUEVA[Math.min(zi, PARAM_CUEVA.length - 1)], LAB = !!def.lab, GEO = def.geo || null;
+  const LC = GEO ? { ...LAB_CUEVA, ...GEO.lc } : LAB_CUEVA;   // v456: el perfil de la zona retoca el laberinto
+  let P = LAB ? { ...P0, pRama: P0.pRama * LC.pRama, maxRamas: P0.maxRamas + LC.ramasMas, niveles: P0.niveles + LC.nivelesMas } : P0;
+  if (GEO) P = { ...P, pRama: P.pRama * GEO.pRamaX, maxRamas: Math.max(2, P.maxRamas + GEO.masRamas), largo: P.largo * GEO.largoX, vmax: GEO.vmax || P.vmax,
+    vertical: GEO.vertical !== null ? GEO.vertical : P.vertical };
+  const salas = [];   // v456: salas por el camino [{ cx, cy, R, k, seg, circ }]
   const segInfo = [];   // v290: padre y punto de salida de cada tramo (para no hacer lazos con el propio cruce)
   const pared = y => lado < 0 ? Fosa.izqBase(y) : Fosa.derBase(y);
   const roca = (x, y) => lado < 0 ? pared(y) - x : x - pared(y);   // metros de roca entre el punto y el agua de la fosa
@@ -22858,28 +23101,45 @@ function generarCueva(def) {
   const pendiente = (rng() < 0.5 ? -1 : 1) * P.vertical * 0.5;   // el túnel principal puede tender a subir o bajar
   const cola = [{ id: nSeg++, padre: -1, kPadre: 0, nivel: 0, x: pared(yE) - lado * 6, y: yE, a: haciaDentro, pref: haciaDentro + pendiente,
     largo: P.largo * (0.85 + rng() * 0.3), dist0: 0 }];
+  if (GEO && GEO.red) { cola.length = 0; nSeg = 0; excavarRed(); }   // v457: esqueleto propio en vez de ramales
   while (cola.length) {   // en anchura: el túnel principal reserva su espacio antes que los ramales
     const seg = cola.shift(), pasos = Math.round(seg.largo / CUEVA.paso);
     segInfo[seg.id] = { padre: seg.padre, kPadre: seg.kPadre };
+    // v456: dónde se abren las salas de este tramo (centro en el paso k; el túnel se ensancha antes y después)
+    const plan = [];
+    if (GEO && !seg.pozo && !seg.lazo) {
+      const nS = seg.padre < 0 ? GEO.salas[0] + Math.floor(rng() * (GEO.salas[1] - GEO.salas[0] + 1)) : (rng() < GEO.pSalaRama ? 1 : 0);
+      const k0 = Math.max(10, Math.ceil((CUEVA.boca + 22 - seg.dist0) / CUEVA.paso)), k1 = pasos - 10;
+      for (let q = 0; q < nS && k1 > k0; q++) {
+        const kc = Math.round(k0 + (k1 - k0) * (nS === 1 ? 0.35 + rng() * 0.4 : (q + 0.25 + rng() * 0.5) / nS)), R = lerp(GEO.salaR[0], GEO.salaR[1], rng());
+        if (plan.every(o => Math.abs(o.kc - kc) > 16)) plan.push({ kc, R, w: Math.max(3, Math.round(R * 1.2 / CUEVA.paso)), c: null });
+      }
+    }
     // v290: estrechamiento (un tramo donde el túnel se cierra) en algunos tramos de las cuevas laberínticas
     const estr = LAB && !seg.pozo && pasos > 24 && rng() < LC.pEstrecho ? { k: 10 + rng() * (pasos - 20), w: 4 + rng() * 4 } : null;
     let x = seg.x, y = seg.y, a = seg.a, ultimo = null;
     for (seg.k = 0; seg.k <= pasos; seg.k++) {
       const dist = seg.dist0 + seg.k * CUEVA.paso, enBoca = seg.padre < 0 && dist < CUEVA.boca;
       let r = enBoca ? lerp(CUEVA.entrada, CUEVA.minimo, dist / CUEVA.boca)
-        : CUEVA.minimo + (seg.padre < 0 ? 1.1 : 0.7) * (0.5 + 0.5 * Math.sin(seg.k * 0.37 + fase + seg.id));
+        : CUEVA.minimo + (seg.padre < 0 ? 1.1 : 0.7) * (GEO ? GEO.ancho : 1) * (0.5 + 0.5 * Math.sin(seg.k * 0.37 + fase + seg.id))
+          + (GEO && GEO.bolsas ? GEO.bolsas * 2.2 * Math.max(0, Math.sin(seg.k * 0.19 + fase * 1.7 + seg.id * 2.3)) ** 3 : 0);   // v456: las bolsas de la caliza
       if (seg.pozo) r = CUEVA.minimo * LC.rPozo + 0.4 * Math.sin(seg.k * 0.5 + seg.id);
       else if (estr && !enBoca) { const u = (seg.k - estr.k) / estr.w; if (Math.abs(u) < 1) r *= 1 - LC.estrecho * (0.5 + 0.5 * Math.cos(u * Math.PI)); }
+      // v456: la sala ensancha el túnel alrededor de su centro (si no cabe, el túnel sigue con su ancho de siempre)
+      let rS = 0; if (plan.length && !enBoca) for (const o of plan) { const u = Math.abs(seg.k - o.kc) / o.w; if (u < 1) rS = Math.max(rS, o.R * (0.62 + 0.38 * (0.5 + 0.5 * Math.cos(u * Math.PI)))); }
       if (seg.k > 0) {
         if (enBoca) { x += Math.cos(a) * CUEVA.paso; y += Math.sin(a) * CUEVA.paso; }   // la boca entra recta en la pared
         else {
           const base = seg.pozo ? a + (rng() - 0.5) * 0.14 + difAng(seg.pref, a) * 0.35   // el pozo baja (o sube) casi recto
-            : a + (rng() - 0.5) * (0.35 + 0.5 * P.vertical) + difAng(seg.pref, a) * 0.1;
+            : a + (rng() - 0.5) * (0.35 + 0.5 * P.vertical) * (GEO ? GEO.ruido : 1) + difAng(seg.pref, a) * 0.1;
           let ok = false;
-          for (const delta of (seg.pozo ? [0, 0.3, -0.3] : [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35])) {
-            const na = base + delta, nx = x + Math.cos(na) * CUEVA.paso, ny = y + Math.sin(na) * CUEVA.paso;
-            if (!valido(nx, ny, r, seg)) continue;
-            x = nx; y = ny; a = na; ok = true; break;
+          for (const rr of (rS > r ? [rS, r] : [r])) {
+            for (const delta of (seg.pozo ? [0, 0.3, -0.3] : [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35])) {
+              const na = base + delta, nx = x + Math.cos(na) * CUEVA.paso, ny = y + Math.sin(na) * CUEVA.paso;
+              if (!valido(nx, ny, rr, seg)) continue;
+              x = nx; y = ny; a = na; r = rr; ok = true; break;
+            }
+            if (ok) break;
           }
           if (!ok) break;   // sin espacio: el túnel acaba aquí (callejón sin salida)
         }
@@ -22887,6 +23147,7 @@ function generarCueva(def) {
       const c = { x, y, r, seg: seg.id, k: seg.k, d: dist };   // v193: d = metros de túnel desde la boca
       if (seg.pozo) c.pozo = true;   // v290
       meter(c); ultimo = c; if (seg.k > 0) largoTotal += CUEVA.paso;
+      for (const o of plan) if (o.kc === seg.k) o.c = c;   // v456: el centro de la sala
       // Ramal: sale en diagonal hacia arriba o hacia abajo y puede volver a ramificarse
       if (!seg.pozo && seg.nivel < P.niveles && ramas < P.maxRamas && seg.k > 12 && seg.k < pasos - 6 && dist > CUEVA.boca + 10 && rng() < P.pRama) {
         ramas++;
@@ -22909,6 +23170,140 @@ function generarCueva(def) {
       continue;
     }
     if (ultimo && seg.k >= 8) hojas.push({ x: ultimo.x, y: ultimo.y, r: ultimo.r, a, dist: seg.dist0 + (seg.k - 1) * CUEVA.paso, seg: seg.id, k: ultimo.k });
+    for (const o of plan) if (o.c && o.c.r >= CUEVA.minimo + 1.5) abrirSala(o, seg.id);   // v456
+  }
+  // v456: la sala. Alrededor del círculo central, otros más pequeños (más ancha que alta), con roca de verdad con todo lo
+  // demás: solo pueden tocar su propio túnel cerca del centro. Van con d (metros desde la boca), como el túnel: para
+  // las vetas, los alijos y los avistamientos son túnel; la cámara del fondo sigue siendo la única sin d.
+  function abrirSala(o, sid) {
+    const C = o.c, R = C.r, circS = [];
+    for (const q of circ) if (q.seg === sid && Math.abs(q.k - o.kc) <= o.w) circS.push(q);
+    const libreS = (x, y, r) => {
+      if (y - r < 8 || y + r > BAL.fondo - 20 || Math.abs(y - yE) > P.vmax + 6 || roca(x, y) < r + CUEVA.muro + 2) return false;
+      const gx = Math.floor(x / CELDA_CUEVA), gy = Math.floor(y / CELDA_CUEVA);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const l = grid.get((gx + i) * 4096 + gy + j); if (!l) continue;
+        for (const q of l) { if (q.seg === sid && Math.abs(q.k - o.kc) <= o.w + 3) continue; if (Math.hypot(x - q.x, y - q.y) < r + q.r + CUEVA.muro) return false; }
+      }
+      return true;
+    };
+    const nS = GEO.satSala[0] + Math.floor(rng() * (GEO.satSala[1] - GEO.satSala[0] + 1));
+    for (let t = 0, hechos = 0; t < nS * 4 && hechos < nS; t++) {
+      const ang = rng() * 6.283, d = R * (0.5 + rng() * 0.3), r = R * (0.6 + rng() * 0.2), x = C.x + Math.cos(ang) * d, y = C.y + Math.sin(ang) * d * 0.7;
+      if (!libreS(x, y, r)) continue;
+      const q = { x, y, r, seg: sid, k: o.kc, d: C.d, sala: true }; meter(q); circS.push(q); hechos++;
+    }
+    salas.push({ cx: C.x, cy: C.y, R, k: o.kc, seg: sid, circ: circS });
+  }
+  // v457: cuevas «en red» (Mesopelágica, Batial y Abisal). Primero se coloca el esqueleto (puntos unidos por tramos:
+  // pisos de galerías, un gran pozo con galerías, o una red de cruces) y luego se excava cada tramo con su curva. Si un
+  // tramo no cabe (roca, borde de la zona u otro túnel), se prueba otra curva y, si no, no se hace. Lo que queda es lo
+  // mismo de siempre: círculos con su tramo (seg), su paso (k) y sus metros desde la boca (d).
+  function excavarRed() {
+    const N = [], E = [], X0 = pared(yE), jit = m => (rng() - 0.5) * 2 * m;
+    const baraja = L => { for (let i = L.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [L[i], L[j]] = [L[j], L[i]]; } return L; };   // (nunca sort con azar: cada navegador ordena distinto)
+    // u = metros hacia dentro de la roca · v = metros bajo la boca. Si a esa altura la pared se mete, el punto se mete con ella
+    const mete = v => { let s = 0; for (let q = -20; q <= 20; q += 10) s = Math.max(s, (pared(yE + v + q) - X0) * lado); return s; };
+    const nodo = (u, v, s) => { N.push({ x: X0 + lado * (u + (s === undefined ? mete(v) : s)), y: yE + v, d: Infinity, n: 0 }); return N.length - 1; };
+    const une = (a, b, o) => E.push({ a, b, ...o });
+    const entra = nodo(46, 0, 0);
+    if (GEO.red === 'pisos') {   // galerías casi horizontales en tres pisos, unidas por pozos
+      const nc = 5, sube = rng() < 0.5, h1 = 44 + rng() * 10, h2 = 44 + rng() * 10, pisos = [];
+      const filas = [0, h1, sube ? -h2 : -h1];
+      filas.forEach((v0, f) => {
+        const inc = jit(5), sv = Math.max(mete(v0 - 12), mete(v0 + 12)), P0 = [], des = f ? 14 + rng() * 22 : 0;
+        for (let j = 0; j < nc; j++) P0.push(f === 0 && j === 0 ? entra : nodo((f ? 34 : 46) + des + j * 54 + jit(7), v0 + inc * (j - 1.5) + jit(4), f ? sv : undefined));
+        for (let j = 1; j < nc; j++) une(P0[j - 1], P0[j], { curva: 0.09 });
+        pisos.push(P0);
+      });
+      for (const f of [1, 2]) {   // cada piso, unido al de la boca por 2 o 3 pozos (3 en la enrevesada)
+        const cs = [...Array(nc).keys()].slice(f === 1 ? 0 : 1); const np = GEO.enrevesada || rng() < 0.5 ? 3 : 2; while (cs.length > np) cs.splice(Math.floor(rng() * cs.length), 1);
+        for (const j of cs) une(pisos[0][j], pisos[f][j], { curva: 0.08, pozo: true });
+      }
+      const F = pisos[1 + Math.floor(rng() * 2)], u = N[F[nc - 1]];   // la cámara, al fondo de un piso
+      N.push({ x: u.x + lado * 40, y: u.y + jit(8), d: Infinity, n: 0 }); une(F[nc - 1], N.length - 1, { curva: 0.1 });
+    } else if (GEO.red === 'pozo') {   // un gran pozo que baja (y sube un poco) desde la galería de la boca, con galerías a los lados
+      const s = Math.max(...[-60, -30, 0, 30, 60, 90, 115].map(mete)), up = 88 + rng() * 14, hs = [-50 - rng() * 8, 0, 40 + rng() * 6, 80 + rng() * 6, 116 + rng() * 4];
+      const eje = hs.map((v, i) => nodo(up + jit(5), v, s));
+      une(entra, eje[1], { curva: 0.06, antes: true });
+      for (let i = 1; i < eje.length; i++) une(eje[i - 1], eje[i], { curva: 0.05, pozo: true, r: GEO.radioPozo, antes: true });
+      const medios = [], puntas = [], sin = 1 + Math.floor(rng() * 3);   // un piso se queda sin galería hacia dentro
+      hs.forEach((v, i) => {
+        if (i === sin && !GEO.enrevesada) return;
+        const g = jit(9), m = nodo(up + 48 + jit(8), v + g * 0.5, s), f = nodo(up + 82 + rng() * 48, v + g + jit(3), s);   // algo inclinadas y de largo desigual
+        une(eje[i], m, { curva: 0.1 }); une(m, f, { curva: 0.12 }); medios[i] = m; puntas[i] = f;
+      });
+      const fuera = [0, 2, 3, 4]; while (fuera.length > (GEO.enrevesada ? 3 : 2)) fuera.splice(Math.floor(rng() * fuera.length), 1);
+      for (const i of fuera) une(eje[i], nodo(up - 40 - rng() * 16, hs[i] + jit(9), s), { curva: 0.1 });
+      let hechos = 0; const quiero = GEO.enrevesada ? 2 : 1;   // y algún paso entre dos galerías vecinas
+      for (const i of baraja([1, 2, 3, 4])) if (hechos < quiero && medios[i] !== undefined && medios[i - 1] !== undefined) { const L = rng() < 0.5 ? puntas : medios; une(L[i - 1], L[i], { curva: 0.1, pozo: true }); hechos++; }
+    } else {   // red de cruces: puntos en tresbolillo, unidos con sus vecinos; se quitan tramos hasta que quedan sobre todo vueltas
+      const nc = 5, filas = [-76, -26, 24, 74], id = [], des = rng() < 0.5 ? 0 : 1;
+      filas.forEach((v, f) => { const r0 = []; for (let j = 0; j < nc; j++) r0.push(f === 1 && j === 0 ? entra : nodo(46 + j * 55 + ((f + des) % 2 ? 27 : 0) + jit(9), v + jit(8))); id.push(r0); });
+      const T = [];
+      id.forEach((r0, f) => r0.forEach((a, j) => {
+        if (j) T.push([r0[j - 1], a]);
+        if (f) { const dx = (f + des) % 2 ? 1 : -1, r1 = id[f - 1]; T.push([r1[j], a]); if (r1[j + dx] !== undefined) T.push([r1[j + dx], a]); }
+      }));
+      const gr = new Map(N.map((_, i) => [i, 0])); for (const [a, b] of T) { gr.set(a, gr.get(a) + 1); gr.set(b, gr.get(b) + 1); }
+      const unida = L => { const v = new Set([entra]), q = [entra]; while (q.length) { const a = q.pop(); for (const [p, r1] of L) { const o = p === a ? r1 : r1 === a ? p : -1; if (o >= 0 && !v.has(o)) { v.add(o); q.push(o); } } } return v.size; };
+      const largoDe = L => L.reduce((s, [a, b]) => s + Math.hypot(N[a].x - N[b].x, N[a].y - N[b].y), 0);
+      let vivos = T.slice(); const meta = GEO.enrevesada ? 1330 : 1130;
+      for (let t = 0; t < 300 && largoDe(vivos) > meta; t++) {
+        const i = Math.floor(rng() * vivos.length), [a, b] = vivos[i]; if (gr.get(a) < 3 || gr.get(b) < 3) continue;
+        const L = vivos.filter((_, k) => k !== i); if (unida(L) < N.length) continue;
+        vivos = L; gr.set(a, gr.get(a) - 1); gr.set(b, gr.get(b) - 1);
+      }
+      for (const [a, b] of vivos) une(a, b, { curva: 0.13, estrecho: rng() < LC.pEstrecho });
+      // pocos callejones: la cámara, al fondo, y cuatro cortos por el borde
+      const ff = Math.floor(rng() * 4), c0 = N[id[ff][nc - 1]]; N.push({ x: c0.x + lado * 38, y: c0.y + jit(8), d: Infinity, n: 0 }); une(id[ff][nc - 1], N.length - 1, { curva: 0.1 });
+      const borde = baraja([[0, 1, 0, -1], [0, 3, 0, -1], [3, 1, 0, 1], [3, 3, 0, 1], [(ff + 2) % 4, nc - 1, 1, 0], [(ff + 1) % 4, nc - 1, 1, 0]]).slice(0, 5);
+      for (const [f, j, dx, dy] of borde) { const c = N[id[f][j]], L = 24 + rng() * 10; N.push({ x: c.x + lado * dx * L + jit(8), y: c.y + dy * L, d: Infinity, n: 0 }); une(id[f][j], N.length - 1, { curva: 0.1 }); }
+    }
+    // La boca: recta en la pared hasta el primer punto
+    const s0 = nSeg++, L0 = Math.abs(N[entra].x - (X0 - lado * 6)); segInfo[s0] = { padre: -1, kPadre: 0 };
+    for (let k = 0; k * CUEVA.paso <= L0; k++) { const d = k * CUEVA.paso; meter({ x: X0 - lado * 6 + lado * d, y: yE, r: d < CUEVA.boca ? lerp(CUEVA.entrada, CUEVA.minimo, d / CUEVA.boca) : CUEVA.minimo + 0.5, seg: s0, k, d }); }
+    largoTotal += L0; N[entra].d = L0; N[entra].n = 1;
+    // Las salas: en tramos que no son pozos, repartidas
+    const sitios = baraja(E.filter(e => !e.pozo && !e.r && N[e.a] && Math.hypot(N[e.a].x - N[e.b].x, N[e.a].y - N[e.b].y) > 36));
+    const nS = GEO.salas[0] + Math.floor(rng() * (GEO.salas[1] - GEO.salas[0] + 1)), conSala = [];
+    for (const e of sitios) if (conSala.length < nS && conSala.every(o => Math.hypot((N[o.a].x + N[o.b].x - N[e.a].x - N[e.b].x) / 2, (N[o.a].y + N[o.b].y - N[e.a].y - N[e.b].y) / 2) > 60)) { e.sala = lerp(GEO.salaR[0], GEO.salaR[1], rng()); conSala.push(e); }
+    const abrir = [];
+    const excavar = (e, A, B) => {
+      const cerca = e.r ? 31 : 25;   // a menos de esto de un cruce, los túneles se juntan (el pozo grande, más)
+      const L = Math.hypot(B.x - A.x, B.y - A.y), n = Math.max(4, Math.round(L / CUEVA.paso)), ux = (B.x - A.x) / L, uy = (B.y - A.y) / L, sid = nSeg, f0 = rng() * 6.28, w = e.sala ? Math.max(3, Math.round(e.sala * 1.2 / CUEVA.paso)) : 0;
+      const kE = e.estrecho ? n / 2 + jit(n * 0.15) : -1, wE = 4 + rng() * 3;
+      for (let intento = 0; intento < 9; intento++) {
+        const am = intento > 6 ? 0.3 : 1, c1 = jit(e.curva * L) * am, c2 = jit(e.curva * L * 0.5) * am, sala = w && intento < 5, pts = []; let ok = true;
+        for (let k = 0; k <= n && ok; k++) {
+          const t = k / n, off = Math.sin(t * Math.PI) * c1 + Math.sin(t * 2 * Math.PI) * c2 + 0.5 * Math.sin(k * 0.55 + f0) * Math.sin(t * Math.PI);
+          const x = lerp(A.x, B.x, t) - uy * off, y = lerp(A.y, B.y, t) + ux * off;
+          let r = (e.r || CUEVA.minimo) + 0.8 * GEO.ancho * (0.5 + 0.5 * Math.sin(k * 0.37 + f0));
+          if (kE >= 0) { const u = Math.abs(k - kE) / wE; if (u < 1) r *= 1 - LC.estrecho * (0.5 + 0.5 * Math.cos(u * Math.PI)); }
+          if (sala) { const u = Math.abs(k - Math.round(n / 2)) / w; if (u < 1) r = Math.max(r, e.sala * (0.62 + 0.38 * (0.5 + 0.5 * Math.cos(u * Math.PI)))); }
+          if (y - r < 8 || y + r > BAL.fondo - 20 || Math.abs(y - yE) > P.vmax + 4 || roca(x, y) < r + CUEVA.muro + 2) { ok = false; break; }
+          const gx = Math.floor(x / CELDA_CUEVA), gy = Math.floor(y / CELDA_CUEVA);
+          for (let i = -1; i <= 1 && ok; i++) for (let j = -1; j <= 1 && ok; j++) {
+            const l = grid.get((gx + i) * 4096 + gy + j); if (!l) continue;
+            for (const q of l) { if (Math.hypot(q.x - A.x, q.y - A.y) < cerca || Math.hypot(q.x - B.x, q.y - B.y) < cerca) continue; if (Math.hypot(x - q.x, y - q.y) < r + q.r + CUEVA.muro) { ok = false; break; } }
+          }
+          pts.push({ x, y, r });
+        }
+        if (!ok) continue;
+        nSeg++; segInfo[sid] = { padre: -1, kPadre: 0 };
+        pts.forEach((p, k) => { const c = { x: p.x, y: p.y, r: p.r, seg: sid, k, d: Math.min(A.d + k * CUEVA.paso, B.d + (n - k) * CUEVA.paso) }; if (e.pozo) c.pozo = true; meter(c); if (sala && k === Math.round(n / 2)) abrir.push({ o: { kc: k, w, c }, sid }); });
+        largoTotal += L; ramas++; A.n++; B.n++; B.d = Math.min(B.d, A.d + L); e.sid = sid; e.n = n; e.fin = Math.atan2(pts[n].y - pts[n - 1].y, pts[n].x - pts[n - 1].x); return true;
+      }
+      return false;
+    };
+    // (antes: el pozo central reserva su sitio) Desde la boca hacia dentro: cada tramo sale de un punto al que ya se llega
+    for (let quedan = E.slice(), va = true; va;) {
+      va = false; let mejor = null;
+      for (const e of quedan) { const d = Math.min(N[e.a].d, N[e.b].d) - (e.antes ? 1e4 : 0); if (d < Infinity && (!mejor || d < mejor.d)) mejor = { e, d }; }
+      if (mejor) { va = true; const e = mejor.e; quedan = quedan.filter(q => q !== e); const [A, B] = N[e.a].d <= N[e.b].d ? [N[e.a], N[e.b]] : [N[e.b], N[e.a]]; e.B = B; excavar(e, A, B); }
+    }
+    for (const e of E) if (e.sid !== undefined && e.B.n === 1) hojas.push({ x: e.B.x, y: e.B.y, r: CUEVA.minimo, a: e.fin, dist: e.B.d, seg: e.sid, k: e.n });
+    for (const q of abrir) if (q.o.c.r >= CUEVA.minimo + 1.5) abrirSala(q.o, q.sid);
   }
   // v290: lazos. Algunos callejones (nunca el más largo, que lleva a la cámara) siguen por un paso estrecho hasta otro
   // túnel cercano que tengan delante: el laberinto deja de ser un árbol y hay más de una ruta.
@@ -23005,6 +23400,12 @@ function generarCueva(def) {
   for (const c of circ) { minX = Math.min(minX, c.x - c.r); maxX = Math.max(maxX, c.x + c.r); minY = Math.min(minY, c.y - c.r); maxY = Math.max(maxY, c.y + c.r); }
   const cueva = { i: def.i, zi, lado, y: yE, entrada: { x: pared(yE), y: yE }, circ, grid, fines, minX, maxX, minY, maxY, largoTotal, ramas, segmentos: nSeg };
   if (def.sala) { cueva.camara = { cx: def.sala.cx, cy: def.sala.cy, R: def.sala.R, circ: def.sala.circ }; cueva.formaciones = formacionesSala(cueva, def.sala.rc); }
+  if (GEO) {   // v456: el tipo, las salas y sus estalactitas (cada sala con su azar: no mueve nada de lo demás)
+    cueva.tipo = GEO.tipo; cueva.enrevesada = GEO.enrevesada; cueva.salas = salas;
+    const F = cueva.formaciones || (cueva.formaciones = []);
+    salas.forEach((S, si) => { for (const fm of formacionesSala({ camara: { circ: S.circ }, circ }, mulberry32(hash2(G.semilla + 8282, def.i * 37 + si)))) F.push(fm); });
+    if (F.length) { let a = Infinity, b = -Infinity; for (const fm of F) { a = Math.min(a, fm.y - fm.l - 2); b = Math.max(b, fm.y + fm.l + 2); } cueva.formY = [a, b]; }
+  }
   return cueva;
 }
 // ¿Agua de esta cueva en (x, y)? (solo sus propios círculos)
@@ -23030,7 +23431,7 @@ function grutaCueva(c) {
   if (c.camara) evitar.push([c.camara.cx, c.camara.cy, c.camara.R + 20]);
   for (const T of talleresSecretos()) if (T.c === c) evitar.push([T.x, T.deck, 30]);
   const otras = vecinasCueva(c);
-  const cand = c.circ.filter(k => k.d > P.dMin && !k.lazo && !k.pozo && k.r >= 6.4 && evitar.every(([x, y, r]) => Math.hypot(k.x - x, k.y - y) > r + k.r));
+  const cand = c.circ.filter(k => k.d > P.dMin && !k.lazo && !k.pozo && !k.sala && k.r >= 6.4 && evitar.every(([x, y, r]) => Math.hypot(k.x - x, k.y - y) > r + k.r));
   for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
   const cerca = (x, y, R) => { const out = [], gx = Math.floor(x / CELDA_CUEVA), gy = Math.floor(y / CELDA_CUEVA), n = Math.ceil(R / CELDA_CUEVA);
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const l = c.grid.get((gx + i) * 4096 + gy + j); if (l) out.push(...l); } return out; };
@@ -23448,7 +23849,7 @@ function luzTalleres(c, sx, sy, E, yTop, yBot, t) {
      esperan turno se ven, ese fotograma, con la forma sencilla de antes.
    · Luz de arriba a la izquierda (como la pared). Sombra de contacto junto a la roca.
    En Unity: un sprite por variante con un material de luz 2D, o un generador que hornee las variantes al cargar. */
-const FORMA = { porFotograma: 4, quedan: 0 };
+const FORMA = { porFotograma: 4, quedan: 0, hechas: [], guardar: 90 };   // v456: hechas/guardar = las que guardan su dibujo
 const RAIZ_FORM = 1.8;   // m que la formación se mete en la roca: el recorte al agua de la cueva la corta en el contorno real
 function erFormacion(E) { return Math.min(48, Math.pow(2, Math.ceil(Math.log2(Math.max(4, escAcople(E))) * 4) / 4)); }
 const rgbDe = t => t.match(/\d+/g).slice(0, 3).map(Number);
@@ -23481,9 +23882,9 @@ function caminoFormacion(P, L, gruesa) {
   return p;
 }
 // Pinta una formación en g (coordenadas «colgando», en metros). base = color de la roca a esa profundidad
-function pintarFormacion(g, W, L, gruesa, r, base, principal = true) {
+function pintarFormacion(g, W, L, gruesa, r, base, principal = true, est = null) {   // est (v458): calcita, sin poros de lava
   const P = perfilFormacion(W, L, r, gruesa), cam = caminoFormacion(P, L, gruesa);
-  const luz = mezRGB(base, [210, 214, 206], 0.3), som = base.map(v => Math.round(v * 0.42));
+  const luz = mezRGB(base, [210, 214, 206], 0.3), som = base.map(v => Math.round(v * (est ? est.som : 0.42)));
   g.save(); g.clip(cam);
   const gx = g.createLinearGradient(-W * 1.3, 0, W * 1.3, 0);
   gx.addColorStop(0, txtRGB(luz)); gx.addColorStop(0.42, txtRGB(base)); gx.addColorStop(1, txtRGB(som));
@@ -23509,7 +23910,7 @@ function pintarFormacion(g, W, L, gruesa, r, base, principal = true) {
       g.beginPath(); for (let t = t0; t <= t1; t += 0.05) { const [x, y] = punto(t, u * (1 - t * 0.3)); t === t0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
     }
     // vesículas: los poros del basalto (burbujas de gas que se quedaron en la lava al enfriarse)
-    for (let k = 0, nk = 10 + (r() * 14 | 0); k < nk; k++) {
+    for (let k = 0, nk = est ? 0 : 10 + (r() * 14 | 0); k < nk; k++) {
       const [x, y] = punto(0.08 + r() * 0.85, (r() - 0.5) * 1.6), rr = 0.012 + r() * 0.022;
       g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
       g.fillStyle = 'rgba(230,236,230,.09)'; g.beginPath(); g.arc(x + rr * 0.5, y + rr * 0.6, rr * 0.7, 0, Math.PI * 2); g.fill();
@@ -23550,8 +23951,10 @@ function spriteFormacion(c, f, E) {
   const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil((x1 - x0) * Er)); cv.height = Math.max(1, Math.ceil((y1 - y0) * Er));
   const g = cv.getContext('2d');
   if (gruesa) g.setTransform(Er, 0, 0, -Er, -x0 * Er, y1 * Er); else g.setTransform(Er, 0, 0, Er, -x0 * Er, -y0 * Er);
-  for (const h of her) { g.save(); g.translate(h.dx, 0); pintarFormacion(g, h.W, h.L, gruesa, r, base.map(v => Math.round(v * 0.85)), false); g.restore(); }
-  pintarFormacion(g, f.w, f.l, gruesa, r, base, true);
+  const zf = rocaDe(c);   // v458: cada zona, las suyas
+  for (const h of her) { g.save(); g.translate(h.dx, 0); pintarFormacionZona(zf, g, h.W, h.L, gruesa, r, base.map(v => Math.round(v * 0.85)), false); g.restore(); }
+  pintarFormacionZona(zf, g, f.w, f.l, gruesa, r, base, true);
+  if (!f._spr) { FORMA.hechas.push(f); if (FORMA.hechas.length > FORMA.guardar) FORMA.hechas.shift()._spr = null; }   // v456
   f._spr = { cv, ax: -x0 * Er, ay: (gruesa ? y1 : -y0) * Er }; f._sprEr = Er;
   return f._spr;
 }
@@ -23575,12 +23978,15 @@ function formacionVisible(c, f) {
   if (f._ok !== undefined) return f._ok;
   return f._ok = raizAgarrada(f, f.x, f.w);
 }
+// v456: ¿hay estalactitas de esta cueva en la vista? (con salas por el camino, no solo las de la cámara del fondo)
+function formEnVista(c, yTop, yBot) { const b = c.formY; return b ? b[1] > yTop && b[0] < yBot : c.camara.cy + c.camara.R > yTop && c.camara.cy - c.camara.R < yBot; }
 function dibujarFormaciones(c, sx, sy, E, yTop, yBot, agua) {
-  if (!c.formaciones || !c.formaciones.length || c.camara.cy + c.camara.R < yTop || c.camara.cy - c.camara.R > yBot) return;
+  if (!c.formaciones || !c.formaciones.length || !formEnVista(c, yTop, yBot)) return;
   FORMA.quedan = FORMA.porFotograma;
   ctx.save(); if (agua) ctx.clip(agua);   // la raíz se corta justo en el contorno de la cueva: nada flota, nada pisa la roca
   let simples = null;
   for (const f of c.formaciones) {
+    if (c.formY && (f.y + f.l + 2 < yTop || f.y - f.l - 2 > yBot)) continue;   // v456: las de otra sala, fuera de la vista
     if (!formacionVisible(c, f)) continue;
     const X = sx(f.x), Y = sy(f.y); if (X < -f.w * 3 * E || X > W + f.w * 3 * E) continue;
     const S = spriteFormacion(c, f, E);
@@ -27534,6 +27940,7 @@ function alijosCueva(c) {
   const libre = (x, y) => !premios.some(v => Math.hypot(v.x - x, v.y - y) < 5) && !vetas.some(v => Math.hypot(v.x - x, v.y - y) < 5) && !out.some(o => Math.hypot(o.x - x, o.y - y) < 15);
   // Sitios: el fondo de los callejones sin premio; si no bastan, los tramos de túnel más hondos
   const sitios = c.fines.filter(f => !f.camara && !premios.some(v => Math.hypot(v.x - f.x, v.y - f.y) < 2)).map(f => ({ x: f.x - Math.cos(f.a) * 3, y: f.y - Math.sin(f.a) * 3 }));
+  if (c.salas) for (const S of c.salas) sitios.push({ x: S.cx, y: S.cy });   // v456: el suelo de las salas
   for (let i = sitios.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [sitios[i], sitios[j]] = [sitios[j], sitios[i]]; }
   for (const k of c.circ.filter(k => k.d !== undefined && k.d > CUEVA.boca + 20).sort((a, b) => b.d - a.d).slice(0, 40)) sitios.push({ x: k.x, y: k.y });
   const z = BAL.zonas[c.zi], zs = BAL.zonas[Math.min(c.zi + 1, BAL.zonas.length - 1)];
