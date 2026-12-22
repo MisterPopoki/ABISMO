@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v463</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v464</span></p>
     </div>
   </div>
 
@@ -38057,7 +38057,7 @@ function dibujarEscena(tReal) {
     }
   }
   // reflejos de las luces de la base en el agua: tiras rotas que tiemblan con el oleaje
-  for (const [x0, x1, col, alfa] of [[332, 430, '233,173,95', 0.32], [596, 676, '143,220,211', 0.22], [40, 86, '241,194,122', 0.16], [446, 485, '241,194,122', 0.16], [284, 320, '241,194,122', 0.14]]) {
+  for (const [x0, x1, col, alfa] of [[332, 430, '233,173,95', 0.32], [596, 676, '241,194,122', 0.2], [40, 86, '241,194,122', 0.16], [446, 485, '241,194,122', 0.16], [284, 320, '241,194,122', 0.14]]) {
     for (let k = 0; k < 12; k++) {
       const y = HZ + 6 + k * 6, a = alfa * (1 - k / 13) * (0.55 + 0.45 * Math.sin(t * 2.3 + k * 1.7 + x0));
       const des = Math.sin(t * 1.6 + k * 0.9) * (2 + k * 0.5), ancho = (x1 - x0) * (0.55 + 0.25 * Math.sin(t * 1.1 + k));
@@ -38275,108 +38275,8 @@ function pintarCosta(x, T) {
 
 // ---- Las patas (pilotes) y el arriostramiento: tubos de acero con volumen, collarines, óxido y la franja de algas ----
 // Se usan en la escena de la base y en la vista de superficie de la inmersión (misma plataforma)
-function dibujarPatas(c, largo) {
-  const y0 = 232, y1 = y0 + largo;
-  // arriostramiento: tubos en X entre patas y un tirante horizontal (detrás de las patas)
-  for (let i = 0; i < PATAS.length - 1; i++) {
-    const a = PATAS[i], b = PATAS[i + 1];
-    for (const [xa, ya, xb, yb] of [[a, 238, b, 255], [a, 255, b, 238]]) {
-      c.strokeStyle = '#141f23'; c.lineWidth = 3.6; c.beginPath(); c.moveTo(xa, ya); c.lineTo(xb, yb); c.stroke();
-      c.strokeStyle = 'rgba(120,140,145,.35)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(xa, ya - 1.2); c.lineTo(xb, yb - 1.2); c.stroke();
-    }
-    c.strokeStyle = '#18252a'; c.lineWidth = 2.6; c.beginPath(); c.moveTo(a, 238); c.lineTo(b, 238); c.stroke();
-    c.strokeStyle = 'rgba(150,165,170,.3)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(a, 236.9); c.lineTo(b, 236.9); c.stroke();
-  }
-  for (let i = 0; i < PATAS.length; i++) {
-    const lx = PATAS[i], w = 14;
-    // tubo: degradado de lado a lado (el sol poniente viene de la derecha)
-    const g = c.createLinearGradient(lx - w / 2, 0, lx + w / 2, 0);
-    g.addColorStop(0, '#0b1417'); g.addColorStop(0.35, '#22313a'); g.addColorStop(0.68, '#3e5056'); g.addColorStop(0.84, '#6a7a7a'); g.addColorStop(1, '#1b262a');
-    c.fillStyle = g; c.fillRect(lx - w / 2, y0, w, largo);
-    // collarines cada cierto trecho
-    for (let y = y0 + 8; y < y1 - 4; y += 46) {
-      c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(lx - w / 2 - 1, y + 2.4, w + 2, 1.2);
-      c.fillStyle = '#2f3f45'; c.fillRect(lx - w / 2 - 1, y, w + 2, 2.6);
-      c.fillStyle = 'rgba(160,175,175,.35)'; c.fillRect(lx - w / 2 - 1, y, w + 2, 0.7);
-    }
-    // churretes de óxido bajo el primer collarín
-    for (let k = 0; k < 3; k++) {
-      const xs = lx - 4 + az(lx, k) * 8, l = 8 + az(lx, k + 9) * 16;
-      const gr = c.createLinearGradient(0, y0 + 11, 0, y0 + 11 + l); gr.addColorStop(0, 'rgba(150,82,40,.55)'); gr.addColorStop(1, 'rgba(150,82,40,0)');
-      c.fillStyle = gr; c.fillRect(xs, y0 + 11, 0.9 + az(lx, k + 4) * 0.8, l);
-    }
-    // marca de la marea (mojado, más oscuro) y franja de algas y caracolillo en la línea de flotación
-    c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(lx - w / 2, HZ - 14, w, 9);
-    c.fillStyle = '#3b4630'; c.beginPath(); c.moveTo(lx - w / 2, HZ + 4);
-    for (let k = 0; k <= 7; k++) c.lineTo(lx - w / 2 + k * w / 7, HZ - 5 - az(lx + 3, k) * 3.5);
-    c.lineTo(lx + w / 2, HZ + 4); c.closePath(); c.fill();
-    c.fillStyle = 'rgba(190,200,160,.25)'; for (let k = 0; k < 5; k++) c.fillRect(lx - 6 + az(lx, k + 20) * 12, HZ - 4 + az(lx, k + 30) * 5, 1.2, 1.2);   // percebes
-  }
-}
 
 // ---- La losa (cubierta) con su canto, barandilla, defensas, bolardos, escalerilla y farolas ----
-function dibujarLosa(c) {
-  // capiteles: unen cada pata con la losa, con sus pernos
-  for (const lx of PATAS) {
-    const g = c.createLinearGradient(lx - 14, 0, lx + 14, 0); g.addColorStop(0, '#1a262b'); g.addColorStop(0.7, '#33454b'); g.addColorStop(1, '#1d292d');
-    c.fillStyle = g; c.beginPath(); c.moveTo(lx - 15, 230); c.lineTo(lx + 15, 230); c.lineTo(lx + 7, 239); c.lineTo(lx - 7, 239); c.closePath(); c.fill();
-    c.fillStyle = 'rgba(184,144,79,.5)'; c.fillRect(lx - 9, 232, 1.4, 1.4); c.fillRect(lx + 7.6, 232, 1.4, 1.4);
-  }
-  // sombra y vigas por debajo de la losa
-  c.fillStyle = '#0f171a'; c.fillRect(28, 229, 879, 5);
-  c.fillStyle = '#1a252a'; for (let x = 40; x < 900; x += 24) c.fillRect(x, 229, 2, 5);
-  // canto de la losa: una viga gruesa con chapas, juntas, remaches y óxido
-  const gl = c.createLinearGradient(0, 213, 0, 230);
-  gl.addColorStop(0, '#5a6a6e'); gl.addColorStop(0.1, '#3a494e'); gl.addColorStop(0.55, '#26343a'); gl.addColorStop(1, '#151f23');
-  c.fillStyle = gl; c.fillRect(28, 213, 879, 17);
-  c.fillStyle = '#7d8c8c'; c.fillRect(28, 213, 879, 1.2);                    // canto de arriba, iluminado
-  c.fillStyle = 'rgba(255,170,100,.22)'; c.fillRect(28, 214.2, 879, 0.8);     // reflejo cálido del atardecer
-  for (let x = 28 + 58; x < 905; x += 58) {                                    // juntas entre chapas
-    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x, 215, 1.1, 14);
-    c.fillStyle = 'rgba(160,175,175,.18)'; c.fillRect(x + 1.1, 215, 0.6, 14);
-    if (az(x, 1) > 0.45) { const l = 5 + az(x, 2) * 10, gr = c.createLinearGradient(0, 223, 0, 230 + l);   // churrete de óxido
-      gr.addColorStop(0, 'rgba(160,88,44,.5)'); gr.addColorStop(1, 'rgba(160,88,44,0)'); c.fillStyle = gr; c.fillRect(x + 3 + az(x, 3) * 6, 223, 1.2, 7 + l); }
-  }
-  c.fillStyle = 'rgba(184,144,79,.5)'; for (let x = 34; x < 905; x += 16) { c.fillRect(x, 220, 1.5, 1.5); c.fillRect(x, 226, 1.5, 1.5); }   // remaches
-  c.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 34; x < 905; x += 16) { c.fillRect(x, 220, 0.6, 0.6); c.fillRect(x, 226, 0.6, 0.6); }
-  // franja de seguridad amarilla y negra en el borde del muelle de inmersión
-  c.save(); c.beginPath(); c.rect(836, 213, 71, 4); c.clip();
-  c.fillStyle = '#c9a33a'; c.fillRect(836, 213, 71, 4); c.fillStyle = '#16191a';
-  for (let x = 832; x < 910; x += 7) { c.beginPath(); c.moveTo(x, 217); c.lineTo(x + 3.5, 213); c.lineTo(x + 6, 213); c.lineTo(x + 2.5, 217); c.closePath(); c.fill(); }
-  c.restore();
-  // defensas: neumáticos colgados con cadena
-  for (const x of [120, 280, 430, 580, 740]) {
-    c.strokeStyle = '#3a4448'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x - 3, 214); c.lineTo(x - 2.5, 225); c.moveTo(x + 3, 214); c.lineTo(x + 2.5, 225); c.stroke();
-    c.strokeStyle = '#0d1214'; c.lineWidth = 3.2; c.beginPath(); c.arc(x, 229, 4.4, 0, 6.283); c.stroke();
-    c.strokeStyle = 'rgba(140,150,150,.4)'; c.lineWidth = 0.9; c.beginPath(); c.arc(x, 229, 4.6, 3.5, 5.6); c.stroke();
-  }
-  // bolardos de amarre
-  for (const x of [34, 300, 640, 900]) {
-    c.fillStyle = '#1b2427'; c.fillRect(x - 2.2, 206, 4.4, 7); c.fillStyle = '#2b373b'; c.fillRect(x - 3.6, 204, 7.2, 2.6);
-    c.fillStyle = 'rgba(170,180,180,.3)'; c.fillRect(x - 3.6, 204, 7.2, 0.7);
-  }
-  // escalerilla al agua, con jaula de seguridad arriba
-  c.strokeStyle = '#2d3a3f'; c.lineWidth = 1.3; c.beginPath(); c.moveTo(818, 214); c.lineTo(818, 264); c.moveTo(826, 214); c.lineTo(826, 264);
-  for (let y = 219; y < 264; y += 5.5) { c.moveTo(818, y); c.lineTo(826, y); } c.stroke();
-  c.strokeStyle = 'rgba(150,165,170,.35)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(826.6, 214); c.lineTo(826.6, 262); c.stroke();
-  c.strokeStyle = '#2d3a3f'; c.lineWidth = 1; for (const y of [200, 205, 210]) { c.beginPath(); c.moveTo(818, y + 4); c.quadraticCurveTo(822, y - 2, 826, y + 4); c.stroke(); }
-  // barandilla: pasamanos, listón intermedio y postes (con brillo en el pasamanos)
-  c.strokeStyle = '#2c3a40'; c.lineWidth = 1.1; c.beginPath();
-  for (let x = 32; x <= 904; x += 22) { c.moveTo(x, 200); c.lineTo(x, 213); }
-  c.moveTo(30, 207); c.lineTo(905, 207); c.stroke();
-  c.strokeStyle = '#3f525a'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(30, 200); c.lineTo(905, 200); c.stroke();
-  c.strokeStyle = 'rgba(255,190,130,.3)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(30, 199.4); c.lineTo(905, 199.4); c.stroke();
-  // farolas: poste, brazo, cabeza con cristal y su cono de luz hacia la losa
-  for (const fx of [178, 506, 690, 826]) {
-    const cono = c.createLinearGradient(0, 187, 0, 214); cono.addColorStop(0, 'rgba(255,214,150,.28)'); cono.addColorStop(1, 'rgba(255,214,150,0)');
-    c.fillStyle = cono; c.beginPath(); c.moveTo(fx + 3.5, 187); c.lineTo(fx + 7.5, 187); c.lineTo(fx + 16, 214); c.lineTo(fx - 5, 214); c.closePath(); c.fill();
-    c.strokeStyle = '#26343a'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(fx, 214); c.lineTo(fx, 183); c.quadraticCurveTo(fx, 181, fx + 3, 181); c.lineTo(fx + 6, 181); c.stroke();
-    c.fillStyle = '#26343a'; c.beginPath(); c.moveTo(fx + 2.5, 181.5); c.lineTo(fx + 8.5, 181.5); c.lineTo(fx + 7.5, 186); c.lineTo(fx + 3.5, 186); c.closePath(); c.fill();
-    const gf = c.createRadialGradient(fx + 5.5, 186.5, 0, fx + 5.5, 186.5, 24); gf.addColorStop(0, 'rgba(255,214,150,.5)'); gf.addColorStop(1, 'rgba(255,214,150,0)');
-    c.fillStyle = gf; c.fillRect(fx - 19, 162, 49, 49);
-    c.fillStyle = '#fff0c8'; c.fillRect(fx + 3.6, 185.4, 3.8, 1.6);
-  }
-}
 // La cubierta completa (como antes): la losa y los edificios. La usa la vista de superficie de la inmersión.
 function dibujarCubierta(c, t, colgarSub) { dibujarLosa(c); dibujarEdificios(c, t, colgarSub); }
 
@@ -38479,195 +38379,325 @@ function aireAcond(c, x, y) {
 // ---- Lo FIJO de todos los edificios. «sig» lleva lo que depende de la partida: contenedores y fichas ----
 function contenedoresMercado() { let v = 0; for (const k in G.almacen) v += (G.almacen[k] || 0) * (BAL.materiales[k] ? BAL.materiales[k].precio : 0); return clamp(1 + Math.round(Math.log10(v + 1) * 1.6), 1, 8); }
 function fichasTablon() { return [...G.encargosActivos.map(() => true), ...G.encargosOferta.map(() => false)].slice(0, 8); }
+/* v464 · LA BASE, ENVEJECIDA (el autor, a partir de una versión hecha con ChatGPT): los mismos edificios en el mismo sitio, con
+   metal gastado, contornos oscuros, focos industriales de luz ámbar en las fachadas, celosía bajo la losa y patas más gruesas.
+   Todo esto es FIJO: se pinta una vez en la capa guardada, así que no cuesta nada en cada fotograma. */
+// Suciedad de una pared: manchas grandes de tono, churretes que caen, óxido al pie y cantos pelados. «s» = semilla
+function desgaste(c, x, y, w, h, s, fuerza = 1) {
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  const n = Math.ceil(w * h / 420);
+  for (let i = 0; i < n; i++) {   // manchas de tono (claras y oscuras)
+    const cx = x + az(s, i) * w, cy = y + az(s, i + 100) * h, r = 5 + az(s, i + 200) * 13, cl = az(s, i + 300) > 0.6, g = c.createRadialGradient(cx, cy, 0, cx, cy, r), a = (cl ? 0.07 : 0.17) * fuerza;
+    const col = cl ? '190,180,160' : az(s, i + 400) > 0.5 ? '10,14,16' : '58,38,22'; g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+  }
+  for (let i = 0; i < w / 4.2; i++) {   // churretes desde arriba
+    const cx = x + az(s + 1, i) * w, l = h * (0.12 + 0.5 * az(s + 1, i + 90) ** 2), ox = az(s + 1, i + 180) > 0.62, g = c.createLinearGradient(0, y, 0, y + l), a = (0.12 + 0.24 * az(s + 1, i + 270)) * fuerza;
+    g.addColorStop(0, `rgba(${ox ? '142,80,38' : '6,10,12'},${a})`); g.addColorStop(1, 'rgba(20,16,12,0)'); c.fillStyle = g; c.fillRect(cx, y, 0.5 + az(s + 1, i + 360) * 1.3, l);
+  }
+  for (let i = 0; i < w / 7; i++) {   // óxido que sube desde el pie
+    const cx = x + az(s + 2, i) * w, r = 2 + az(s + 2, i + 90) * 5, g = c.createRadialGradient(cx, y + h, 0, cx, y + h, r); g.addColorStop(0, `rgba(134,74,34,${0.42 * fuerza})`); g.addColorStop(1, 'rgba(134,74,34,0)');
+    c.fillStyle = g; c.fillRect(cx - r, y + h - r, 2 * r, r);
+  }
+  for (let i = 0; i < w * h / 130; i++) { c.fillStyle = az(s + 3, i) > 0.5 ? `rgba(196,150,92,${0.2 * fuerza})` : `rgba(5,8,10,${0.34 * fuerza})`; c.fillRect(x + az(s + 3, i + 500) * w, y + az(s + 3, i + 1000) * h, 0.4 + az(s + 3, i + 1500) * 1.1, 0.4 + az(s + 3, i + 2000) * 0.8); }   // desconchones
+  c.restore();
+}
+// Canto pelado: la pintura salta en los bordes y asoma el metal ocre
+function cantoPelado(c, x, y, w, s, alto = 0.9) {
+  for (let q = x; q < x + w;) { const l = 1.5 + az(s, Math.round(q * 3)) * 7, a = az(s, Math.round(q * 3) + 1); if (a > 0.4) { c.fillStyle = `rgba(${a > 0.75 ? '214,166,104' : '150,104,62'},${0.35 + a * 0.35})`; c.fillRect(q, y, Math.min(l, x + w - q), alto * (0.6 + a * 0.6)); } q += l + 0.8; }
+}
+function contornoB(c, x, y, w, h, g = 1.3) { c.strokeStyle = '#090f12'; c.lineWidth = g; c.strokeRect(x, y, w, h); }
+// Una pared de chapa vieja completa: chapa, planchas de distinto tono, junta horizontal, desgaste, sombra bajo el alero y contorno
+function paredVieja(c, x, y, w, h, base, paso, s) {
+  chapaOndulada(c, x, y, w, h, base, paso, 'rgba(255,240,215,.085)', 'rgba(0,0,0,.27)');
+  const an = 15; for (let q = 0; q < w; q += an) { const t = az(s + 5, q); c.fillStyle = t > 0.5 ? `rgba(160,140,112,${(t - 0.5) * 0.17})` : `rgba(0,0,0,${(0.5 - t) * 0.34})`; c.fillRect(x + q, y, Math.min(an, w - q), h); c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x + q, y, 0.5, h); }
+  for (let q = y + 27; q < y + h - 10; q += 29) { c.fillStyle = 'rgba(0,0,0,.42)'; c.fillRect(x, q, w, 0.9); c.fillStyle = 'rgba(210,190,160,.16)'; c.fillRect(x, q + 0.9, w, 0.5); c.fillStyle = 'rgba(200,160,110,.4)'; for (let k = x + 3; k < x + w; k += 7.5) c.fillRect(k, q - 1.7, 0.8, 0.8); }
+  desgaste(c, x, y, w, h, s);
+  const g = c.createLinearGradient(0, y, 0, y + 9); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x, y, w, 9);
+  const gl = c.createLinearGradient(x, 0, x + w, 0); gl.addColorStop(0, 'rgba(0,0,0,.34)'); gl.addColorStop(0.14, 'rgba(0,0,0,0)'); gl.addColorStop(0.9, 'rgba(0,0,0,0)'); gl.addColorStop(1, 'rgba(0,0,0,.2)'); c.fillStyle = gl; c.fillRect(x, y, w, h);
+  contornoB(c, x, y, w, h);
+}
+// Viga o alero: cuerpo oscuro con su luz arriba, remaches y canto pelado
+function vigaVieja(c, x, y, w, h, col, s) {
+  const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#6a6a60'); g.addColorStop(0.18, col); g.addColorStop(1, '#10181b'); c.fillStyle = g; c.fillRect(x, y, w, h);
+  c.fillStyle = 'rgba(0,0,0,.5)'; for (let q = x + 3; q < x + w - 1; q += 6) c.fillRect(q, y + h * 0.45, 1, 1); c.fillStyle = 'rgba(220,180,120,.45)'; for (let q = x + 3; q < x + w - 1; q += 6) c.fillRect(q, y + h * 0.45, 0.5, 0.5);
+  desgaste(c, x, y, w, h, s, 0.8); contornoB(c, x, y, w, h, 1); cantoPelado(c, x, y, w, s);
+}
+// Foco industrial de pared: brazo, pantalla de chapa y bombilla, con su charco de luz en la fachada. r = alcance hacia abajo
+function focoPared(c, x, y, r, a = 0.6) {
+  c.save(); c.globalCompositeOperation = 'lighter';
+  c.save(); c.translate(x, y + 2); c.scale(0.72, 1);
+  const g = c.createRadialGradient(0, 0, 0, 0, r * 0.28, r); g.addColorStop(0, `rgba(255,190,95,${a})`); g.addColorStop(0.3, `rgba(235,140,55,${a * 0.42})`); g.addColorStop(1, 'rgba(200,100,30,0)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(-4, 0); c.lineTo(4, 0); c.lineTo(r * 0.95, r * 1.2); c.lineTo(-r * 0.95, r * 1.2); c.closePath(); c.fill(); c.restore();
+  const h = c.createRadialGradient(x, y + 2, 0, x, y + 2, 9); h.addColorStop(0, 'rgba(255,205,120,.75)'); h.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = h; c.fillRect(x - 9, y - 7, 18, 18); c.restore();
+  c.strokeStyle = '#0b1114'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x, y - 1); c.stroke();
+  c.fillStyle = '#161d1f'; c.beginPath(); c.moveTo(x - 6, y + 1.4); c.quadraticCurveTo(x - 4.6, y - 3, x, y - 3); c.quadraticCurveTo(x + 4.6, y - 3, x + 6, y + 1.4); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(220,170,100,.6)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x - 4.6, y - 1.2); c.quadraticCurveTo(x - 2.5, y - 2.8, x, y - 2.8); c.stroke();
+  c.fillStyle = '#fff1c4'; c.fillRect(x - 3.6, y + 1.2, 7.2, 1.7);
+}
+function cajaMadera(c, x, y, w, h, s) {
+  c.fillStyle = '#5d4024'; c.fillRect(x, y, w, h); c.fillStyle = 'rgba(0,0,0,.4)'; for (let q = y + h / 3; q < y + h - 0.5; q += h / 3) c.fillRect(x, q, w, 0.6);
+  c.strokeStyle = '#3b2814'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + 1, y + h - 1); c.lineTo(x + w - 1, y + 1); c.stroke(); c.strokeStyle = '#7c5933'; c.lineWidth = 1.2; c.strokeRect(x + 0.9, y + 0.9, w - 1.8, h - 1.8);
+  desgaste(c, x, y, w, h, s, 0.7); contornoB(c, x, y, w, h, 0.8); c.fillStyle = 'rgba(255,205,140,.35)'; c.fillRect(x, y, w, 0.6);
+}
+function bidon(c, x, y, w, h, col, s) {
+  c.fillStyle = col; c.fillRect(x, y, w, h); const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(0.55, 'rgba(255,225,180,.18)'); g.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = g; c.fillRect(x, y, w, h);
+  c.fillStyle = 'rgba(0,0,0,.45)'; for (const q of [0.33, 0.66]) c.fillRect(x, y + h * q, w, 0.8); desgaste(c, x, y, w, h, s, 0.8); contornoB(c, x, y, w, h, 0.8); c.fillStyle = 'rgba(255,215,160,.35)'; c.fillRect(x, y, w, 0.7);
+}
+// Tramo de celosía entre dos cordones (para la torre, la grúa y la cercha del muelle): cada barra con su sombra y su filo de luz
+function barraB(c, x0, y0, x1, y1, g, col = '#1b2529', luz = 'rgba(205,160,104,.42)') {
+  c.strokeStyle = '#070c0e'; c.lineWidth = g + 1; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.strokeStyle = col; c.lineWidth = g; c.stroke();
+  c.strokeStyle = luz; c.lineWidth = Math.max(0.35, g * 0.24); c.beginPath(); c.moveTo(x0, y0 - g * 0.3); c.lineTo(x1, y1 - g * 0.3); c.stroke();
+}
+
+function dibujarPatas(c, largo) {
+  const y0 = 232, y1 = y0 + largo;
+  for (const lx of PATAS) {
+    const w = 18, x = lx - w / 2;
+    const g = c.createLinearGradient(x, 0, x + w, 0);   // el sol poniente viene de la derecha
+    g.addColorStop(0, '#070d10'); g.addColorStop(0.3, '#232e33'); g.addColorStop(0.62, '#4a5557'); g.addColorStop(0.82, '#7d7c70'); g.addColorStop(0.92, '#4d5353'); g.addColorStop(1, '#11191c');
+    c.fillStyle = g; c.fillRect(x, y0, w, largo);
+    for (let y = y0 - 38; y < y1; y += 46) desgaste(c, x, y, w, Math.min(46, y1 - y), lx + y, 1.1);   // el óxido se junta sobre cada anilla
+    c.fillStyle = 'rgba(0,0,0,.3)'; for (let y = y0 + 31; y < y1 - 4; y += 46) c.fillRect(x, y, w, 0.8);   // soldaduras
+    for (let y = y0 + 8; y < y1 - 6; y += 46) {   // anillas con pernos
+      const gr = c.createLinearGradient(x - 2, 0, x + w + 2, 0); gr.addColorStop(0, '#0c1316'); gr.addColorStop(0.6, '#525b5a'); gr.addColorStop(0.82, '#8f8872'); gr.addColorStop(1, '#1a2225');
+      c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x - 1, y + 5, w + 2, 2.4); c.fillStyle = gr; c.fillRect(x - 2.2, y, w + 4.4, 5); contornoB(c, x - 2.2, y, w + 4.4, 5, 0.8);
+      c.fillStyle = '#0b1113'; for (let k = 0; k < 5; k++) c.fillRect(x + 0.6 + k * 4, y + 2, 1.1, 1.1); cantoPelado(c, x - 2.2, y, w + 4.4, lx + y, 0.7);
+    }
+    c.fillStyle = '#080e11'; c.fillRect(x - 0.5, y0, 0.9, largo); c.fillRect(x + w - 0.4, y0, 0.9, largo);
+    // marca de la marea y franja de algas y caracolillo en la línea de flotación
+    c.fillStyle = 'rgba(0,0,0,.34)'; c.fillRect(x, HZ - 14, w, 9);
+    c.fillStyle = '#36422c'; c.beginPath(); c.moveTo(x, HZ + 9 - az(lx, 77) * 3); for (let k = 0; k <= 9; k++) c.lineTo(x + k * w / 9, HZ - 1 - az(lx + 3, k) * 4.5); for (let k = 9; k >= 0; k--) c.lineTo(x + k * w / 9, HZ + 5 + az(lx + 5, k) * 7); c.closePath(); c.fill();
+    c.fillStyle = 'rgba(200,206,170,.32)'; for (let k = 0; k < 11; k++) c.fillRect(x + 1 + az(lx, k + 20) * (w - 2), HZ - 1 + az(lx, k + 40) * 8, 1.1, 1.1);
+  }
+}
+
+function dibujarLosa(c) {
+  // ---- La cercha: bajo la losa, dos cordones y celosía en zigzag, con el hueco en sombra detrás ----
+  const gs = c.createLinearGradient(0, 229, 0, 252); gs.addColorStop(0, 'rgba(5,9,11,.96)'); gs.addColorStop(0.55, 'rgba(6,11,14,.72)'); gs.addColorStop(1, 'rgba(6,11,14,.3)'); c.fillStyle = gs; c.fillRect(34, 229, 868, 20);
+  for (let x = 46, k = 0; x < 890; x += 15, k++) barraB(c, x, k % 2 ? 232 : 247, x + 15, k % 2 ? 247 : 232, 1.9, '#20292c', 'rgba(190,140,86,.34)');
+  for (let x = 46; x < 895; x += 30) barraB(c, x, 231, x, 248, 1.7, '#192124', 'rgba(0,0,0,0)');
+  vigaVieja(c, 32, 246, 872, 3.8, '#2b3436', 71);
+  // cabezales: el bloque que abraza cada pata, con pernos y óxido
+  for (const lx of PATAS) {
+    const g = c.createLinearGradient(lx - 15, 0, lx + 15, 0); g.addColorStop(0, '#141c1f'); g.addColorStop(0.62, '#4a5251'); g.addColorStop(0.85, '#6e6a5c'); g.addColorStop(1, '#1b2326');
+    c.fillStyle = g; c.beginPath(); c.moveTo(lx - 17, 230); c.lineTo(lx + 17, 230); c.lineTo(lx + 15, 247); c.lineTo(lx + 12, 252); c.lineTo(lx - 12, 252); c.lineTo(lx - 15, 247); c.closePath(); c.fill(); c.strokeStyle = '#080d10'; c.lineWidth = 1.2; c.stroke();
+    desgaste(c, lx - 14.5, 231, 29, 20, lx + 7, 1.5); c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(lx - 15, 245, 30, 1);
+    for (const [a, b] of [[-11, 234], [9.4, 234], [-11, 241], [9.4, 241]]) { c.fillStyle = '#0b1012'; c.fillRect(lx + a - 0.4, b - 0.4, 2.6, 2.6); c.fillStyle = 'rgba(220,172,108,.7)'; c.fillRect(lx + a, b, 1.2, 1.2); }
+  }
+  // ---- Canto de la losa: viga en I con planchas, nervios, remaches y pintura saltada ----
+  const gl = c.createLinearGradient(0, 212, 0, 231); gl.addColorStop(0, '#77756a'); gl.addColorStop(0.12, '#4a5150'); gl.addColorStop(0.2, '#20292c'); gl.addColorStop(0.32, '#313b3d'); gl.addColorStop(0.8, '#1b2427'); gl.addColorStop(0.84, '#3d4645'); gl.addColorStop(1, '#0d1315');
+  c.fillStyle = gl; c.fillRect(27, 212.6, 881, 18); c.save(); c.beginPath(); c.rect(27, 212.6, 881, 18); c.clip();
+  for (let x = 28, k = 0; x < 905; x += 29, k++) {
+    const t = az(81, k); c.fillStyle = t > 0.5 ? `rgba(170,140,100,${(t - 0.5) * 0.24})` : `rgba(0,0,0,${(0.5 - t) * 0.42})`; c.fillRect(x, 216, 29, 11);
+    c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(x, 216, 1.3, 11); c.fillStyle = 'rgba(215,180,130,.28)'; c.fillRect(x + 1.3, 216, 0.6, 11);
+    c.fillStyle = '#0a0f11'; for (const yy of [217.6, 224]) for (let q = 5; q < 27; q += 7) c.fillRect(x + q, yy, 1.5, 1.5); c.fillStyle = 'rgba(215,165,105,.55)'; for (const yy of [217.6, 224]) for (let q = 5; q < 27; q += 7) c.fillRect(x + q, yy, 0.7, 0.7);
+    if (az(82, k) > 0.72) { c.fillStyle = 'rgba(196,140,46,.5)'; c.fillRect(x + 6 + az(83, k) * 8, 218.6, 4 + az(84, k) * 7, 4.4); }   // restos de pintura amarilla
+  }
+  c.restore(); desgaste(c, 28, 213, 879, 17, 85, 1.25); cantoPelado(c, 28, 212.6, 879, 86, 1.2); cantoPelado(c, 28, 226.8, 879, 87, 0.8);
+  c.strokeStyle = '#080d0f'; c.lineWidth = 1.2; c.strokeRect(27, 212.6, 881, 18);
+  c.fillStyle = 'rgba(255,170,100,.25)'; c.fillRect(28, 213.8, 879, 0.7);                       // reflejo del atardecer
+  // franja de seguridad del borde del muelle de inmersión, gastada
+  c.save(); c.beginPath(); c.rect(836, 213, 71, 4.4); c.clip(); c.fillStyle = '#c09a35'; c.fillRect(836, 213, 71, 4.4); c.fillStyle = '#15191a';
+  for (let x = 832; x < 910; x += 7) { c.beginPath(); c.moveTo(x, 217.4); c.lineTo(x + 3.5, 213); c.lineTo(x + 6, 213); c.lineTo(x + 2.5, 217.4); c.closePath(); c.fill(); } c.restore(); desgaste(c, 836, 213, 71, 4.4, 88, 1.2);
+  // focos bajo la losa: alumbran la cercha y el agua
+  for (const x of [130, 275, 425, 575, 725, 846]) {
+    c.save(); c.globalCompositeOperation = 'lighter'; const g = c.createLinearGradient(0, 249, 0, 300); g.addColorStop(0, 'rgba(255,190,100,.32)'); g.addColorStop(0.25, 'rgba(240,165,85,.13)'); g.addColorStop(0.55, 'rgba(230,155,80,.04)'); g.addColorStop(0.85, 'rgba(220,150,80,0)');
+    c.fillStyle = g; c.beginPath(); c.moveTo(x - 4, 249); c.lineTo(x + 4, 249); c.lineTo(x + 24, 300); c.lineTo(x - 24, 300); c.closePath(); c.fill();
+    const h = c.createRadialGradient(x, 250, 0, x, 250, 15); h.addColorStop(0, 'rgba(255,200,115,.6)'); h.addColorStop(1, 'rgba(255,170,80,0)'); c.fillStyle = h; c.fillRect(x - 15, 235, 30, 30); c.restore();
+    c.fillStyle = '#12191b'; c.fillRect(x - 6, 247.6, 12, 2.6); c.fillStyle = '#fff0c2'; c.fillRect(x - 4.4, 250, 8.8, 1.5);
+  }
+  // defensas: neumáticos con su cadena
+  for (const x of [120, 280, 430, 580, 740]) {
+    c.strokeStyle = '#0a0e10'; c.lineWidth = 1.7; c.beginPath(); c.moveTo(x, 212); c.lineTo(x, 222); c.stroke(); c.strokeStyle = '#6a6356'; c.lineWidth = 0.7; c.setLineDash([1.3, 0.9]); c.beginPath(); c.moveTo(x, 212); c.lineTo(x, 222); c.stroke(); c.setLineDash([]);
+    c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(x + 1.2, 229.4, 8.2, 8.4, 0, 0, 6.283); c.fill();
+    c.strokeStyle = '#0b0f11'; c.lineWidth = 4.8; c.beginPath(); c.arc(x, 228, 5.7, 0, 6.283); c.stroke(); c.strokeStyle = '#22292b'; c.lineWidth = 2.3; c.beginPath(); c.arc(x, 228, 6, 0, 6.283); c.stroke();
+    c.strokeStyle = 'rgba(200,185,160,.4)'; c.lineWidth = 0.9; c.beginPath(); c.arc(x, 228, 7.2, 3.6, 5.8); c.stroke(); c.strokeStyle = 'rgba(0,0,0,.7)'; c.lineWidth = 0.7; for (let k = 0; k < 12; k++) { const a = k * 0.5236; c.beginPath(); c.moveTo(x + Math.cos(a) * 6.6, 228 + Math.sin(a) * 6.6); c.lineTo(x + Math.cos(a) * 8, 228 + Math.sin(a) * 8); c.stroke(); }
+  }
+  // bolardos
+  for (const x of [34, 300, 640, 900]) { const g = c.createLinearGradient(x - 5, 0, x + 5, 0); g.addColorStop(0, '#12191b'); g.addColorStop(0.65, '#6a665a'); g.addColorStop(1, '#1d2426'); c.fillStyle = g; c.fillRect(x - 3, 205, 6, 8); c.fillRect(x - 5, 202.6, 10, 3.2); contornoB(c, x - 5, 202.6, 10, 3.2, 0.7); contornoB(c, x - 3, 205.8, 6, 7.2, 0.7); c.fillStyle = 'rgba(230,180,115,.45)'; c.fillRect(x - 5, 202.6, 10, 0.7); }
+  // escalerilla al agua, con jaula de seguridad arriba
+  c.strokeStyle = '#090e10'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(818, 214); c.lineTo(818, 266); c.moveTo(826, 214); c.lineTo(826, 266); c.stroke();
+  c.strokeStyle = '#4a5353'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(818, 214); c.lineTo(818, 266); c.moveTo(826, 214); c.lineTo(826, 266); for (let y = 219; y < 266; y += 5.5) { c.moveTo(818, y); c.lineTo(826, y); } c.stroke();
+  c.lineWidth = 1; for (const y of [200, 205, 210]) { c.beginPath(); c.moveTo(818, y + 4); c.quadraticCurveTo(822, y - 2, 826, y + 4); c.stroke(); }
+  // barandilla
+  c.strokeStyle = '#1c2629'; c.lineWidth = 1.3; c.beginPath(); for (let x = 32; x <= 904; x += 22) { c.moveTo(x, 200); c.lineTo(x, 213); } c.moveTo(30, 207); c.lineTo(905, 207); c.stroke();
+  c.strokeStyle = '#3a4648'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(30, 200); c.lineTo(905, 200); c.stroke(); c.strokeStyle = 'rgba(255,190,130,.38)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(30, 199.4); c.lineTo(905, 199.4); c.stroke();
+  // farolas: poste grueso con base, farol de cristal y su luz
+  for (const fx of [178, 506, 690, 826]) {
+    c.fillStyle = '#0b1113'; c.fillRect(fx - 1.7, 184, 3.4, 29); c.fillStyle = '#4b4f49'; c.fillRect(fx - 0.2, 184, 0.9, 29); c.fillStyle = '#141b1d'; c.fillRect(fx - 3.2, 208, 6.4, 5);
+    c.save(); c.globalCompositeOperation = 'lighter'; const gf = c.createRadialGradient(fx, 178, 0, fx, 178, 30); gf.addColorStop(0, 'rgba(255,196,110,.62)'); gf.addColorStop(0.35, 'rgba(240,150,70,.2)'); gf.addColorStop(1, 'rgba(230,130,50,0)'); c.fillStyle = gf; c.fillRect(fx - 30, 148, 60, 60); c.restore();
+    c.fillStyle = '#ffdf9a'; c.beginPath(); c.moveTo(fx - 3.4, 174); c.lineTo(fx + 3.4, 174); c.lineTo(fx + 2.4, 183); c.lineTo(fx - 2.4, 183); c.closePath(); c.fill(); c.strokeStyle = '#10181a'; c.lineWidth = 0.9; c.stroke(); c.beginPath(); c.moveTo(fx, 174); c.lineTo(fx, 183); c.stroke();
+    c.fillStyle = '#10181a'; c.beginPath(); c.moveTo(fx - 4.8, 174.4); c.lineTo(fx, 170); c.lineTo(fx + 4.8, 174.4); c.closePath(); c.fill(); c.fillRect(fx - 2.8, 182.6, 5.6, 1.8);
+  }
+}
+
 function dibujarEdificiosFijos(c) {
   // ===== MERCADO: oficina prefabricada y pila de contenedores (más contenedores = más valor en el almacén) =====
   sombraPie(c, 38, 140);
-  chapaOndulada(c, 40, 172, 46, 42, '#2b3e44', 3);
-  c.fillStyle = '#4a5d63'; c.fillRect(36, 166, 54, 6); c.fillStyle = '#1b282c'; c.fillRect(36, 171, 54, 1.6);   // tejadillo con canalón
-  c.fillStyle = 'rgba(255,200,140,.25)'; c.fillRect(36, 166, 54, 0.8);
+  paredVieja(c, 40, 172, 46, 42, '#33413f', 3, 11);
+  vigaVieja(c, 36, 165.4, 54, 6.8, '#434b48', 12);
   marcoVentana(c, 46, 180, 12, 9); marcoVentana(c, 66, 180, 12, 9);
-  c.fillStyle = '#3a4c52'; c.fillRect(56.6, 194.6, 12.8, 19.4); c.fillStyle = '#18242a'; c.fillRect(58, 196, 10, 18);   // puerta
-  c.fillStyle = '#b8904f'; c.fillRect(65.6, 205, 1.2, 1.6);
-  aireAcond(c, 72, 199);
-  filoSol(c, 86, 172, 214);
-  const cont = contenedoresMercado(), colores = ['#7a3e2c', '#2d5f68', '#8a6a3a', '#45545b'];
+  c.fillStyle = '#0b1113'; c.fillRect(56, 194, 14, 20); c.fillStyle = '#2f3a39'; c.fillRect(57.4, 195.4, 11.2, 18.6); c.fillStyle = '#141d1f'; c.fillRect(59, 197.4, 8, 6); desgaste(c, 57.4, 195.4, 11.2, 18.6, 13, 1.1); c.fillStyle = '#d0a25c'; c.fillRect(66, 205, 1.3, 1.7);
+  aireAcond(c, 72, 199); focoPared(c, 63, 177.5, 22, 0.5); filoSol(c, 86, 172, 214);
+  const cont = contenedoresMercado(), colores = ['#7a3a26', '#27545c', '#80602f', '#3d4b4f'];
   for (let i = 0; i < cont; i++) {
     const col = i % 2, fila = Math.floor(i / 2), x = 94 + col * 40, y = 196 - fila * 18, base = colores[(i * 3 + fila) % colores.length];
-    chapaOndulada(c, x, y, 38, 17, base, 2.6, 'rgba(255,255,255,.1)', 'rgba(0,0,0,.28)');
-    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x, y + 15.6, 38, 1.4);                      // carril de abajo
-    c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(x, y, 38, 0.9);                      // canto de arriba
-    c.fillStyle = '#1a2225'; for (const [a, b] of [[x, y], [x + 35.6, y], [x, y + 14.6], [x + 35.6, y + 14.6]]) c.fillRect(a, b, 2.4, 2.4);   // cantoneras
-    if (az(i, 7) > 0.45) { c.fillStyle = 'rgba(235,225,200,.22)'; c.fillRect(x + 6, y + 5, 14 + az(i, 8) * 8, 3.2); }   // logotipo descolorido
-    for (let k = 0; k < 2; k++) { c.fillStyle = 'rgba(120,60,30,.35)'; c.beginPath(); c.ellipse(x + 4 + az(i, 20 + k) * 30, y + 11 + az(i, 30 + k) * 4, 2 + az(i, 40 + k) * 3, 1.4, 0, 0, 6.283); c.fill(); }   // óxido
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x + 37, y, 1, 17);
+    chapaOndulada(c, x, y, 38, 17, base, 2.6, 'rgba(255,235,205,.13)', 'rgba(0,0,0,.36)');
+    if (az(i, 7) > 0.45) { c.fillStyle = 'rgba(235,225,200,.3)'; c.fillRect(x + 6, y + 5, 14 + az(i, 8) * 8, 3.2); }   // logotipo descolorido
+    desgaste(c, x, y, 38, 17, 200 + i * 7, 1.3);
+    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x, y + 15.4, 38, 1.6); c.fillStyle = '#12181a'; for (const [a, b] of [[x, y], [x + 35.4, y], [x, y + 14.4], [x + 35.4, y + 14.4]]) c.fillRect(a, b, 2.6, 2.6);
+    contornoB(c, x, y, 38, 17, 1); cantoPelado(c, x + 2, y, 34, 210 + i, 0.8);
   }
-  // la pila tiene el sol de cara por la derecha
-  { const fil = Math.ceil(cont / 2), xr = cont > 1 ? 172 : 132; filoSol(c, xr, 213 - fil * 18, 214, 0.32); }
+  { const fil = Math.ceil(cont / 2), xr = cont > 1 ? 172 : 132; if (cont) filoSol(c, xr, 213 - fil * 18, 214, 0.32); }
 
   // ===== ENCARGOS: tablón de madera con tejadillo de chapa, fichas y chinchetas =====
   sombraPie(c, 182, 80, 4);
-  for (const px of [187, 251]) { const g = c.createLinearGradient(px, 0, px + 6, 0); g.addColorStop(0, '#2b2117'); g.addColorStop(1, '#4b3a26'); c.fillStyle = g; c.fillRect(px, 156, 6, 58); }
-  c.fillStyle = '#3d4c51'; c.beginPath(); c.moveTo(176, 156); c.lineTo(222, 141); c.lineTo(268, 156); c.lineTo(264, 158); c.lineTo(222, 145); c.lineTo(180, 158); c.closePath(); c.fill();   // tejadillo
-  c.strokeStyle = 'rgba(255,200,140,.3)'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(222, 141); c.lineTo(268, 156); c.stroke();
-  c.fillStyle = '#5a4127'; c.fillRect(189, 161, 66, 44);                                   // marco
-  c.fillStyle = 'rgba(0,0,0,.25)'; for (let y = 163; y < 205; y += 5.5) c.fillRect(189, y, 66, 0.6);
-  const gk = c.createLinearGradient(0, 165, 0, 201); gk.addColorStop(0, '#8b6a44'); gk.addColorStop(1, '#6a4c2e');
-  c.fillStyle = gk; c.fillRect(193, 165, 58, 36);                                            // corcho
-  c.fillStyle = 'rgba(40,25,10,.35)'; for (let k = 0; k < 60; k++) c.fillRect(193 + az(91, k) * 57, 165 + az(92, k) * 35, 0.8, 0.8);
+  for (const px of [187, 251]) { const g = c.createLinearGradient(px, 0, px + 7, 0); g.addColorStop(0, '#1e150c'); g.addColorStop(0.7, '#5a4227'); g.addColorStop(1, '#2c1f12'); c.fillStyle = g; c.fillRect(px - 0.5, 154, 7, 60); desgaste(c, px - 0.5, 154, 7, 60, px, 1); contornoB(c, px - 0.5, 154, 7, 60, 0.9); }
+  c.fillStyle = '#4a5250'; c.beginPath(); c.moveTo(174, 157); c.lineTo(222, 139.5); c.lineTo(270, 157); c.lineTo(266, 160.4); c.lineTo(222, 145); c.lineTo(178, 160.4); c.closePath(); c.fill(); c.strokeStyle = '#090f11'; c.lineWidth = 1.1; c.stroke();
+  c.strokeStyle = 'rgba(235,180,112,.55)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(178, 156); c.lineTo(222, 140.2); c.lineTo(267, 156); c.stroke();
+  c.fillStyle = '#4d351c'; c.fillRect(189, 161, 66, 44); c.fillStyle = 'rgba(0,0,0,.35)'; for (let y = 163; y < 205; y += 5.5) c.fillRect(189, y, 66, 0.7); desgaste(c, 189, 161, 66, 44, 21, 1.1); contornoB(c, 189, 161, 66, 44, 1.2);
+  const gk = c.createLinearGradient(0, 165, 0, 201); gk.addColorStop(0, '#a87c48'); gk.addColorStop(0.45, '#83603a'); gk.addColorStop(1, '#553a21'); c.fillStyle = gk; c.fillRect(193, 165, 58, 36);
+  c.fillStyle = 'rgba(40,25,10,.4)'; for (let k = 0; k < 110; k++) c.fillRect(193 + az(91, k) * 57, 165 + az(92, k) * 35, 0.8, 0.8); c.fillStyle = 'rgba(235,195,130,.2)'; for (let k = 0; k < 60; k++) c.fillRect(193 + az(93, k) * 57, 165 + az(94, k) * 35, 0.7, 0.7);
   fichasTablon().forEach((activo, i) => {
     const fx = 196 + (i % 4) * 14, fy = 167 + Math.floor(i / 4) * 17, rot = ((hash2(3, i) % 100) / 100 - 0.5) * 0.25;
     c.save(); c.translate(fx + 5, fy + 7); c.rotate(rot);
-    c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(-4.2, -6.2, 10, 14);
-    c.fillStyle = '#ebe2cb'; c.fillRect(-5, -7, 10, 14);
-    c.fillStyle = 'rgba(60,50,40,.5)'; c.fillRect(-3, -3, 6, 0.9); c.fillRect(-3, -0.6, 6, 0.9); c.fillRect(-3, 1.8, 4, 0.9);
-    c.fillStyle = activo ? '#d94a36' : '#b8904f'; c.beginPath(); c.arc(0, -5.6, 1.5, 0, 6.283); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(-0.6, -6.3, 0.6, 0.6); c.restore();
+    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(-4, -6, 10, 14); c.fillStyle = '#e4d6b4'; c.fillRect(-5, -7, 10, 14); c.fillStyle = 'rgba(120,80,40,.25)'; c.fillRect(-5, 4, 10, 3);
+    c.fillStyle = 'rgba(60,45,30,.6)'; c.fillRect(-3, -3, 6, 0.9); c.fillRect(-3, -0.6, 6, 0.9); c.fillRect(-3, 1.8, 4, 0.9);
+    c.fillStyle = activo ? '#d94a36' : '#b8904f'; c.beginPath(); c.arc(0, -5.6, 1.5, 0, 6.283); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(-0.6, -6.3, 0.6, 0.6); c.restore();
   });
-  // farolillo colgado bajo el tejadillo
-  c.strokeStyle = '#1c2427'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(222, 145); c.lineTo(222, 153); c.stroke();
-  lampara(c, 222, 156);
+  focoPared(c, 222, 151, 44, 0.55);
 
   // ===== TALLER: hangar de bóveda (Hangar 1), con el portón abierto y el taller iluminado dentro =====
   sombraPie(c, 266, 232, 6);
-  chapaOndulada(c, 270, 128, 222, 86, '#29393f', 3.4);
-  // bóveda: chapa curvada con nervios, lucernarios y su borde reforzado
+  // chimenea de chapa con sombrerete y tirantes (detrás de la bóveda)
+  { const g = c.createLinearGradient(466, 0, 478, 0); g.addColorStop(0, '#10181b'); g.addColorStop(0.7, '#5a5e58'); g.addColorStop(1, '#1f282a'); c.fillStyle = g; c.fillRect(467, 84, 10, 40); desgaste(c, 467, 84, 10, 40, 31, 1.4); contornoB(c, 467, 84, 10, 40, 1);
+    vigaVieja(c, 464.6, 81, 14.8, 4, '#3a4240', 32); vigaVieja(c, 465.6, 97, 12.8, 2.6, '#3a4240', 33); c.strokeStyle = '#1b2427'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(467, 90); c.lineTo(452, 114); c.moveTo(477, 90); c.lineTo(490, 124); c.stroke(); }
+  paredVieja(c, 270, 128, 222, 86, '#343c3a', 3.6, 41);
+  // bóveda: chapa curvada con nervios, planchas y lucernarios
   c.save(); c.beginPath(); c.moveTo(264, 132); c.quadraticCurveTo(381, 62, 498, 132); c.closePath(); c.clip();
-  const gb = c.createLinearGradient(264, 0, 498, 0); gb.addColorStop(0, '#26363c'); gb.addColorStop(0.55, '#3a4e55'); gb.addColorStop(0.85, '#55666a'); gb.addColorStop(1, '#6d6a62');
-  c.fillStyle = gb; c.fillRect(264, 60, 234, 74);
-  for (let x = 266; x < 498; x += 3.6) { c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(x, 60, 1.1, 74); c.fillStyle = 'rgba(255,255,255,.05)'; c.fillRect(x + 1.1, 60, 0.7, 74); }
-  for (const lx of [318, 444]) { c.fillStyle = 'rgba(150,190,195,.22)'; c.fillRect(lx - 12, 60, 24, 74); c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(lx - 12, 60, 1, 74); }   // lucernarios
-  c.restore();
-  c.strokeStyle = '#1b282c'; c.lineWidth = 3; c.beginPath(); c.moveTo(264, 132); c.quadraticCurveTo(381, 62, 498, 132); c.stroke();
-  c.strokeStyle = 'rgba(255,190,130,.45)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(381, 97.5); c.quadraticCurveTo(450, 99, 498, 131); c.stroke();   // filo de sol en la bóveda
-  // estructura de la fachada: pilares y viga
-  c.fillStyle = '#1e2c31'; for (const x of [268, 326, 432, 489]) c.fillRect(x, 128, 5, 86);
-  c.fillStyle = '#1a2529'; c.fillRect(268, 128, 226, 4);
-  // interior del taller, por el portón abierto: un submarino a medio montar sobre su cuna, a contraluz, bajo dos
-  // lámparas de nave industrial. Pocas formas y bien dibujadas (silueta con filo de luz), mejor que muchos detalles
-  { const gp = c.createLinearGradient(0, 149, 0, 214); gp.addColorStop(0, '#3a2714'); gp.addColorStop(0.45, '#8a5a2c'); gp.addColorStop(1, '#d99a52');
-    c.fillStyle = gp; c.fillRect(331, 149, 101, 65);
-    c.fillStyle = 'rgba(40,25,12,.22)'; for (let x = 343; x < 420; x += 11) c.fillRect(x, 149, 0.8, 48);          // paneles de la pared del fondo
-    const gs = c.createLinearGradient(0, 200, 0, 214); gs.addColorStop(0, 'rgba(255,214,150,.0)'); gs.addColorStop(1, 'rgba(255,214,150,.35)');   // suelo pulido
-    c.fillStyle = gs; c.fillRect(331, 200, 101, 14);
-    c.fillStyle = 'rgba(40,25,12,.35)'; c.fillRect(331, 200, 101, 0.8);
-    // lámparas colgadas (campana) con su cono de luz
-    for (const lx of [362, 400]) {
-      c.fillStyle = 'rgba(30,20,10,.7)'; c.fillRect(lx - 0.4, 149, 0.8, 8);
-      c.beginPath(); c.moveTo(lx - 4.5, 161); c.quadraticCurveTo(lx, 154, lx + 4.5, 161); c.closePath(); c.fill();
-      const cono = c.createLinearGradient(0, 161, 0, 212); cono.addColorStop(0, 'rgba(255,236,190,.45)'); cono.addColorStop(1, 'rgba(255,236,190,0)');
-      c.fillStyle = cono; c.beginPath(); c.moveTo(lx - 4, 161); c.lineTo(lx + 4, 161); c.lineTo(lx + 17, 212); c.lineTo(lx - 17, 212); c.closePath(); c.fill();
-      c.fillStyle = '#fff3d0'; c.fillRect(lx - 2.6, 160.4, 5.2, 1.2);
-    }
-    // submarino en la cuna: casco, vela, cúpula y tobera; silueta oscura con el filo de luz arriba
-    const S = 'rgba(28,18,9,.88)';
-    c.fillStyle = S;
-    c.fillRect(361, 197, 3, 15); c.fillRect(398, 197, 3, 15); c.fillRect(357, 210, 10, 2); c.fillRect(394, 210, 10, 2);   // cuna
-    c.beginPath(); c.moveTo(356, 191); c.quadraticCurveTo(356, 182.5, 366, 182.5); c.lineTo(398, 182.5); c.quadraticCurveTo(410, 183, 411, 191);
-    c.quadraticCurveTo(410, 199, 398, 199.5); c.lineTo(366, 199.5); c.quadraticCurveTo(356, 199.5, 356, 191); c.closePath(); c.fill();   // casco
-    c.beginPath(); c.moveTo(374, 182.6); c.lineTo(376, 176.5); c.lineTo(386, 176.5); c.lineTo(388, 182.6); c.closePath(); c.fill();   // vela
-    c.fillRect(354, 187, 3, 8); c.fillRect(352, 185, 2, 12);                                                             // tobera y aleta
-    c.fillRect(380.6, 170.5, 0.8, 6);                                                                                     // mástil
-    c.strokeStyle = 'rgba(255,214,150,.75)'; c.lineWidth = 0.8;                                                           // filo de luz
-    c.beginPath(); c.moveTo(358, 186); c.quadraticCurveTo(360, 182.9, 366, 182.9); c.lineTo(398, 182.9); c.quadraticCurveTo(407, 183.4, 409.6, 188); c.stroke();
-    c.beginPath(); c.moveTo(376.3, 176.9); c.lineTo(385.7, 176.9); c.stroke();
-    c.fillStyle = 'rgba(120,190,200,.55)'; c.beginPath(); c.arc(405, 189, 3.2, -1.2, 1.2); c.fill();                    // cúpula de la proa, con reflejo
-    c.fillStyle = 'rgba(255,214,150,.25)'; for (const x of [370, 384, 396]) c.fillRect(x, 186, 0.8, 11);                // juntas de las chapas
-    c.fillStyle = 'rgba(255,214,150,.35)'; c.fillRect(358, 199.8, 50, 0.6); }                                           // reflejo en el suelo
-  // persiana enrollada arriba y hojas correderas a los lados
-  c.fillStyle = '#1a2529'; c.fillRect(326, 143, 111, 6); c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(326, 143, 111, 0.8);
-  for (const x of [331, 420]) { chapaOndulada(c, x, 149, 12, 65, '#2e3f45', 2.4); c.fillStyle = '#121b1f'; c.fillRect(x + (x < 400 ? 11 : 0), 149, 1, 65); }
-  // placa HANGAR 1
-  c.fillStyle = '#6b5230'; c.fillRect(350, 116, 62, 16); c.strokeStyle = '#b8904f'; c.lineWidth = 1; c.strokeRect(350, 116, 62, 16);
-  c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(350.5, 116.5, 61, 1);
-  c.fillStyle = '#e9cf9b'; c.font = "800 11px 'Big Shoulders Display', 'Arial Narrow', sans-serif"; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText('HANGAR 1', 381, 124.5);
+  const gb = c.createLinearGradient(264, 0, 498, 0); gb.addColorStop(0, '#1d2728'); gb.addColorStop(0.5, '#3d4541'); gb.addColorStop(0.85, '#625d50'); gb.addColorStop(1, '#7a684c'); c.fillStyle = gb; c.fillRect(264, 60, 234, 74);
+  for (let x = 266; x < 498; x += 3.8) { c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x, 60, 1.3, 74); c.fillStyle = 'rgba(255,235,200,.075)'; c.fillRect(x + 1.3, 60, 0.8, 74); }
+  for (let x = 266, k = 0; x < 498; x += 19, k++) { const t = az(42, k); c.fillStyle = t > 0.5 ? `rgba(190,150,100,${(t - 0.5) * 0.2})` : `rgba(0,0,0,${(0.5 - t) * 0.4})`; c.fillRect(x, 60, 19, 74); }
+  for (const lx of [318, 444]) { c.fillStyle = 'rgba(160,185,180,.2)'; c.fillRect(lx - 11, 60, 22, 74); c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(lx - 11, 60, 1.2, 74); c.fillRect(lx + 10, 60, 1.2, 74); }
+  desgaste(c, 264, 92, 234, 42, 43, 1.2); const go = c.createLinearGradient(0, 118, 0, 132); go.addColorStop(0, 'rgba(0,0,0,0)'); go.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = go; c.fillRect(264, 118, 234, 14); c.restore();
+  // su borde: un arco grueso remachado
+  const arcoH = (dy, col, g, d) => { c.strokeStyle = col; c.lineWidth = g; if (d) c.setLineDash(d); c.beginPath(); c.moveTo(262, 133 + dy); c.quadraticCurveTo(381, 61 + dy, 500, 133 + dy); c.stroke(); c.setLineDash([]); };
+  arcoH(0, '#080d0f', 7); arcoH(0, '#353e3d', 5); arcoH(-1.7, 'rgba(200,150,92,.5)', 0.9); arcoH(-1.7, 'rgba(240,195,125,.6)', 0.9, [6, 5, 2, 9]); arcoH(0.5, '#0b1012', 1.1, [1.1, 6]);
+  // fachada: viga y pilares remachados
+  vigaVieja(c, 266, 129, 230, 6, '#343d3c', 44); for (const x of [267, 325, 431, 488]) { c.fillStyle = '#262f30'; c.fillRect(x, 135, 7, 79); desgaste(c, x, 135, 7, 79, x, 1.2); contornoB(c, x, 135, 7, 79, 1); c.fillStyle = 'rgba(214,164,102,.4)'; for (let y = 139; y < 212; y += 8) { c.fillRect(x + 1, y, 0.9, 0.9); c.fillRect(x + 5, y, 0.9, 0.9); } c.fillStyle = 'rgba(220,170,105,.35)'; c.fillRect(x + 5.9, 135, 0.7, 79); }
+  // interior del taller, por el portón abierto
+  { c.save(); c.beginPath(); c.rect(331, 149, 101, 65); c.clip();
+    const gp = c.createLinearGradient(0, 149, 0, 214); gp.addColorStop(0, '#24160a'); gp.addColorStop(0.35, '#6e421b'); gp.addColorStop(0.75, '#b06d2b'); gp.addColorStop(1, '#c98236'); c.fillStyle = gp; c.fillRect(331, 149, 101, 65);
+    c.fillStyle = 'rgba(28,15,6,.38)'; for (let x = 343; x < 425; x += 9.5) c.fillRect(x, 149, 1, 52); for (const y of [165, 181]) c.fillRect(331, y, 101, 0.9);   // paneles de la pared del fondo
+    c.fillStyle = 'rgba(255,205,130,.16)'; c.fillRect(352, 167, 16, 11); c.fillStyle = 'rgba(255,225,170,.3)'; c.fillRect(399, 167, 7, 9); c.fillStyle = 'rgba(30,16,8,.6)'; for (let k = 0; k < 4; k++) c.fillRect(353.5 + k * 3.6, 168 + (k % 2), 1.1, 6 + (k % 3));   // panel de herramientas y papeles
+    // estanterías y bancos a los lados, a contraluz
+    c.fillStyle = 'rgba(26,14,6,.86)'; c.fillRect(343, 183, 12, 1.2); c.fillRect(343, 191, 12, 1.2); c.fillRect(343, 199, 14, 1.6); c.fillRect(343, 181, 1.2, 33); c.fillRect(354, 183, 1.2, 31); c.fillRect(407, 187, 13, 1.4); c.fillRect(407, 196, 13, 1.4); c.fillRect(407, 187, 1.2, 27);
+    c.fillStyle = 'rgba(126,44,24,.9)'; c.fillRect(345, 187, 4, 4); c.fillRect(409, 191.6, 5, 4.4); c.fillStyle = 'rgba(48,66,64,.95)'; c.fillRect(350, 186, 3, 5); c.fillRect(415, 190, 3.4, 6); c.fillStyle = 'rgba(150,96,36,.9)'; c.fillRect(345, 194, 7, 5); c.fillRect(410, 201, 8, 11);
+    const gsu = c.createLinearGradient(0, 200, 0, 214); gsu.addColorStop(0, 'rgba(60,32,12,.75)'); gsu.addColorStop(1, 'rgba(255,196,110,.42)'); c.fillStyle = gsu; c.fillRect(331, 204, 101, 10);   // suelo pulido
+    c.globalCompositeOperation = 'lighter';
+    for (const lx of [359, 403]) { const co = c.createLinearGradient(0, 157, 0, 213); co.addColorStop(0, 'rgba(255,205,120,.62)'); co.addColorStop(1, 'rgba(255,180,90,0)'); c.fillStyle = co; c.beginPath(); c.moveTo(lx - 5, 157); c.lineTo(lx + 5, 157); c.lineTo(lx + 22, 213); c.lineTo(lx - 22, 213); c.closePath(); c.fill(); }
+    c.globalCompositeOperation = 'source-over'; for (const lx of [359, 403]) { c.fillStyle = '#150d06'; c.fillRect(lx - 0.5, 149, 1, 5); c.fillRect(lx - 7, 153.6, 14, 2.6); c.fillStyle = '#fff3cf'; c.fillRect(lx - 5.6, 156, 11.2, 1.6); }
+    // submarino en la cuna: casco con volumen, vela, cúpula y tobera
+    c.fillStyle = '#120a05'; for (const x of [364, 397]) { c.beginPath(); c.moveTo(x - 1, 197); c.lineTo(x + 4, 197); c.lineTo(x + 5.6, 212); c.lineTo(x - 2.6, 212); c.closePath(); c.fill(); c.fillRect(x - 5, 211, 13, 2.4); }
+    const casco = () => { c.beginPath(); c.moveTo(355, 191); c.quadraticCurveTo(355, 182, 366, 181.6); c.lineTo(398, 181.6); c.quadraticCurveTo(411, 182.4, 412.4, 191); c.quadraticCurveTo(411, 199.6, 398, 200.4); c.lineTo(366, 200.4); c.quadraticCurveTo(355, 200, 355, 191); c.closePath(); };
+    const gc2 = c.createLinearGradient(0, 181, 0, 201); gc2.addColorStop(0, '#8a6234'); gc2.addColorStop(0.2, '#4a3118'); gc2.addColorStop(0.65, '#23160b'); gc2.addColorStop(1, '#0f0804'); c.fillStyle = gc2; casco(); c.fill(); c.strokeStyle = '#0a0502'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = '#2e1d0d'; c.beginPath(); c.moveTo(373, 181.8); c.lineTo(375.4, 174.6); c.lineTo(387, 174.6); c.lineTo(389.6, 181.8); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#1a1007'; c.fillRect(380.4, 167.6, 1, 7); c.fillRect(384, 171, 0.8, 4);
+    c.fillStyle = '#1b1008'; c.fillRect(351.6, 186.4, 3.8, 9.4); c.beginPath(); c.moveTo(357, 184); c.lineTo(349.6, 180.6); c.lineTo(350.6, 187); c.closePath(); c.fill(); c.beginPath(); c.moveTo(357, 198); c.lineTo(349.6, 201.4); c.lineTo(350.6, 195); c.closePath(); c.fill();
+    c.strokeStyle = 'rgba(255,214,140,.95)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(358, 185.4); c.quadraticCurveTo(360, 182.2, 366, 182.2); c.lineTo(398, 182.2); c.quadraticCurveTo(407, 182.8, 410, 187.6); c.stroke(); c.beginPath(); c.moveTo(375.8, 175); c.lineTo(386.8, 175); c.stroke();
+    c.fillStyle = 'rgba(8,4,2,.6)'; for (const x of [368, 379, 391]) c.fillRect(x, 182, 0.9, 18); c.fillStyle = 'rgba(255,205,130,.5)'; for (const x of [369, 380, 392]) for (let k = 0; k < 5; k++) c.fillRect(x + 0.4, 184.5 + k * 3, 0.6, 0.6);
+    c.fillStyle = 'rgba(130,190,190,.75)'; c.beginPath(); c.arc(406, 189.6, 3.4, -1.25, 1.25); c.fill(); c.fillStyle = 'rgba(255,196,110,.85)'; c.beginPath(); c.arc(373.6, 189, 1.3, 0, 6.283); c.fill(); c.beginPath(); c.arc(385.4, 189, 1.3, 0, 6.283); c.fill();
+    c.restore(); }
+  // persiana enrollada, hojas correderas y jambas con franja de seguridad
+  vigaVieja(c, 325, 142, 113, 7.4, '#2c3536', 45);
+  for (const x of [331, 420]) { paredVieja(c, x, 149.4, 12, 64.6, '#3a4341', 2.5, x); }
+  for (const x of [343, 417.6]) { c.save(); c.beginPath(); c.rect(x, 193, 2.4, 21); c.clip(); c.fillStyle = '#b78f30'; c.fillRect(x, 193, 2.4, 21); c.fillStyle = '#12171a'; for (let y = 190; y < 216; y += 5) { c.beginPath(); c.moveTo(x, y + 3); c.lineTo(x + 2.4, y); c.lineTo(x + 2.4, y + 2.4); c.lineTo(x, y + 5.4); c.closePath(); c.fill(); } c.restore(); }
+  // placa HANGAR 1, más grande y con la pintura gastada
+  c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(340, 107, 85, 24); c.fillStyle = '#4b3b27'; c.fillRect(338.5, 105.5, 85, 23.5); c.fillStyle = 'rgba(255,205,140,.12)'; c.fillRect(338.5, 105.5, 85, 8); desgaste(c, 338.5, 105.5, 85, 23.5, 46, 1.2); contornoB(c, 338.5, 105.5, 85, 23.5, 1.5); c.strokeStyle = '#a27a45'; c.lineWidth = 0.9; c.strokeRect(340.6, 107.6, 80.8, 19.3);
+  c.font = "800 19px 'Big Shoulders Display', 'Arial Narrow', sans-serif"; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(0,0,0,.65)'; c.fillText('HANGAR 1', 382, 119.2, 74); c.fillStyle = '#e3c795'; c.fillText('HANGAR 1', 381, 118.2, 74);
+  c.save(); c.beginPath(); c.rect(342, 109, 78, 17); c.clip(); c.fillStyle = 'rgba(64,48,30,.6)'; for (let k = 0; k < 85; k++) c.fillRect(342 + az(47, k) * 78, 109 + az(48, k) * 17, 0.5 + az(49, k) * 1.7, 0.4 + az(50, k) * 0.8); c.restore();
+  for (const x of [341.4, 419.2]) for (const y of [108.4, 124.6]) { c.fillStyle = '#d3a566'; c.fillRect(x, y, 1.5, 1.5); }
   for (let k = 0; k < 3; k++) { marcoVentana(c, 284 + k * 13, 160, 9, 12); marcoVentana(c, 446 + k * 13, 160, 9, 12); }
-  // chimenea de chapa con sombrerete y tirantes
-  { const g = c.createLinearGradient(468, 0, 476, 0); g.addColorStop(0, '#1d2a2f'); g.addColorStop(1, '#4a5a5e'); c.fillStyle = g; c.fillRect(468, 84, 8, 30);
-    c.fillStyle = '#2a363a'; c.fillRect(466, 82, 12, 3); c.fillRect(466, 96, 12, 1.5);
-    c.strokeStyle = '#2a363a'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(468, 90); c.lineTo(458, 112); c.moveTo(476, 90); c.lineTo(486, 116); c.stroke(); }
+  // emblema de la base (una ola en un círculo) y tablón de avisos
+  c.save(); c.globalAlpha = 0.62; c.strokeStyle = '#a9a692'; c.lineWidth = 1.2; c.beginPath(); c.arc(303, 193, 11.5, 0, 6.283); c.stroke(); c.lineWidth = 0.5; c.beginPath(); c.arc(303, 193, 9.8, 0, 6.283); c.stroke(); c.beginPath(); c.arc(303, 193, 9.4, 0, 6.283); c.clip(); c.lineWidth = 1.7;
+  for (const [y, a] of [[189, 2.8], [194, 2.2], [198.6, 1.7]]) { c.beginPath(); for (let x = 292; x <= 314; x += 1) { const yy = y + Math.sin((x - 292) * 0.52 + y) * a; x === 292 ? c.moveTo(x, yy) : c.lineTo(x, yy); } c.stroke(); } c.restore();
+  c.fillStyle = '#0a0f11'; c.fillRect(453, 183, 20, 16); c.fillStyle = '#6b5436'; c.fillRect(454.2, 184.2, 17.6, 13.6); c.fillStyle = '#d8cba9'; c.fillRect(455.4, 185.4, 5, 6.4); c.fillRect(462, 186, 4, 5); c.fillStyle = '#b4482f'; c.fillRect(467.2, 185.6, 3.6, 4.6); c.fillStyle = '#c7b98f'; c.fillRect(456.4, 193, 6, 3.6); c.fillRect(464.4, 192, 5.6, 4.6);
+  focoPared(c, 381, 101, 34, 0.5); focoPared(c, 303.5, 150, 44, 0.66); focoPared(c, 463.5, 150, 44, 0.66);
   // tubería del hangar a la caseta de radio
-  c.strokeStyle = '#3c4a4f'; c.lineWidth = 2; c.beginPath(); c.moveTo(492, 150); c.lineTo(506, 150); c.stroke();
-  filoSol(c, 494, 128, 214);
+  c.strokeStyle = '#0a1012'; c.lineWidth = 3.6; c.beginPath(); c.moveTo(494, 150); c.lineTo(506, 150); c.stroke(); c.strokeStyle = '#5a5a50'; c.lineWidth = 2.2; c.stroke();
+  filoSol(c, 495, 135, 214);
 
   // ===== RADIO: caseta con torre de celosía, platos y radar (abre el Parte del Anfitrite) =====
   sombraPie(c, 503, 78);
+  // mástil auxiliar con sus cajas
+  barraB(c, 513, 156, 513, 74, 1.6, '#2c3638'); for (const [y, h] of [[96, 9], [116, 12], [138, 8]]) { c.fillStyle = '#343d3c'; c.fillRect(509.6, y, 6.8, h); desgaste(c, 509.6, y, 6.8, h, y, 1.2); contornoB(c, 509.6, y, 6.8, h, 0.8); } barraB(c, 508, 90, 518, 90, 1, '#2c3638'); barraB(c, 509.6, 82, 516.4, 82, 0.8, '#2c3638');
   // torre de celosía (detrás de la caseta)
-  c.strokeStyle = '#3d4f56'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(530, 158); c.lineTo(539, 46); c.moveTo(552, 158); c.lineTo(543, 46); c.stroke();
-  c.strokeStyle = '#33444a'; c.lineWidth = 0.9; c.beginPath();
-  const patI = y => 530 + 9 * (158 - y) / 112, patD = y => 552 - 9 * (158 - y) / 112;   // borde de cada pata a la altura y
-  for (let y = 58; y < 150; y += 12) { c.moveTo(patI(y), y); c.lineTo(patD(y + 12), y + 12); c.moveTo(patD(y), y); c.lineTo(patI(y + 12), y + 12); }
-  c.stroke();
-  c.strokeStyle = 'rgba(255,190,130,.35)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(552.6, 158); c.lineTo(543.6, 46); c.stroke();
-  c.fillStyle = '#2b393e'; c.fillRect(533, 100, 16, 2);                                                   // plataforma a media altura
-  // platos parabólicos de perfil: cuenco (borde recto y espalda curva), soporte a la pata y el alimentador delante
-  platoParabolico(c, 556, 110, 7, -0.32, 1, 548.6);    // grande, mirando al mar
-  platoParabolico(c, 527, 128, 5, 0.25, -1, 532.4);    // pequeño, mirando a tierra
-  // plataforma del radar con su barandilla y el pedestal (caja de engranajes blanca); el brazo que gira va aparte
-  c.fillStyle = '#2b393e'; c.fillRect(531, 66, 20, 1.8); c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(531, 66, 20, 0.5);
-  c.strokeStyle = '#33444a'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(531, 62.5); c.lineTo(551, 62.5); for (let x = 531; x <= 551; x += 5) { c.moveTo(x, 62.5); c.lineTo(x, 66); } c.stroke();
-  { const g = c.createLinearGradient(537, 0, 545, 0); g.addColorStop(0, '#8f9898'); g.addColorStop(0.6, '#e2e5df'); g.addColorStop(1, '#a9b0ae');
-    c.fillStyle = g; c.beginPath(); c.moveTo(537, 66); c.lineTo(545, 66); c.lineTo(544, 60.5); c.lineTo(538, 60.5); c.closePath(); c.fill();
-    c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(537.4, 63.5, 7.2, 0.5); }
-  c.strokeStyle = '#3d4f56'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(541, 46); c.lineTo(541, 30); c.stroke();   // antena de látigo
+  const patI = y => 528 + 11 * (158 - y) / 112, patD = y => 554 - 11 * (158 - y) / 112;   // cada pata a la altura y
+  for (let y = 58; y < 150; y += 12) { barraB(c, patI(y), y, patD(y + 12), y + 12, 1.1, '#2b3638'); barraB(c, patD(y), y, patI(y + 12), y + 12, 1.1, '#2b3638'); barraB(c, patI(y), y, patD(y), y, 0.9, '#2b3638'); }
+  barraB(c, 528, 158, 539, 46, 2.3, '#374244'); barraB(c, 554, 158, 543, 46, 2.3, '#374244', 'rgba(255,190,120,.7)');
+  vigaVieja(c, 531, 99, 20, 3, '#3a4442', 51);
+  platoParabolico(c, 558, 110, 8, -0.32, 1, 549.6);    // grande, mirando al mar
+  platoParabolico(c, 525, 128, 5.4, 0.25, -1, 531.4);  // pequeño, mirando a tierra
+  // plataforma del radar con su barandilla y el pedestal; el brazo que gira va aparte
+  vigaVieja(c, 529, 65.6, 24, 3, '#4a5350', 52); c.strokeStyle = '#475250'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(529.4, 61.8); c.lineTo(552.6, 61.8); for (let x = 529.4; x <= 552.7; x += 4.64) { c.moveTo(x, 61.8); c.lineTo(x, 66); } c.stroke();
+  { const g = c.createLinearGradient(537, 0, 545, 0); g.addColorStop(0, '#7f8682'); g.addColorStop(0.6, '#d8d7c8'); g.addColorStop(1, '#93948a'); c.fillStyle = g; c.beginPath(); c.moveTo(537, 66); c.lineTo(545, 66); c.lineTo(544, 60.5); c.lineTo(538, 60.5); c.closePath(); c.fill(); c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(537.4, 63.5, 7.2, 0.6); }
+  barraB(c, 541, 46, 541, 30, 0.9, '#3d4a4c');   // antena de látigo
   // la caseta
-  chapaOndulada(c, 506, 160, 70, 54, '#28393f', 3);
-  c.fillStyle = '#3b5056'; c.fillRect(503, 155, 76, 5); c.fillStyle = 'rgba(255,200,140,.28)'; c.fillRect(503, 155, 76, 0.8);
+  paredVieja(c, 506, 160, 70, 54, '#363f3e', 3, 53);
+  vigaVieja(c, 502, 154, 78, 6.4, '#454e4b', 54);
   for (const x of [514, 534, 554]) marcoVentana(c, x, 172, 14, 10);
-  c.fillStyle = '#18242a'; c.fillRect(564, 192, 8, 22); c.fillStyle = '#3a4c52'; c.fillRect(563, 191, 10, 1.2);
+  c.fillStyle = '#090e10'; c.fillRect(561.6, 189.6, 12, 24.4); c.fillStyle = '#39423f'; c.fillRect(563, 191, 9.2, 23); c.fillStyle = '#e9b765'; c.fillRect(565, 194, 5.2, 4); desgaste(c, 563, 191, 9.2, 23, 55, 1.1); c.fillStyle = '#d0a25c'; c.fillRect(570, 203, 1.1, 1.6); focoPared(c, 567.6, 187.4, 21, 0.6);
   aireAcond(c, 510, 195);
-  c.strokeStyle = '#1b2427'; c.lineWidth = 0.7; c.beginPath(); c.moveTo(576, 168); c.quadraticCurveTo(582, 175, 590, 168); c.stroke();   // cable a la oficina
-  filoSol(c, 578, 156, 214);
+  c.strokeStyle = '#0a1012'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(526, 214); c.lineTo(526, 190); c.lineTo(556, 190); c.stroke(); c.strokeStyle = '#6b5c42'; c.lineWidth = 1.2; c.stroke(); c.fillStyle = '#2b3332'; c.fillRect(531, 196, 10, 12); desgaste(c, 531, 196, 10, 12, 56, 1.2); contornoB(c, 531, 196, 10, 12, 0.8);   // tubo y cuadro eléctrico
+  c.strokeStyle = '#0f1517'; c.lineWidth = 1; c.beginPath(); c.moveTo(576, 166); c.quadraticCurveTo(582, 176, 590, 168); c.stroke();   // cable a la oficina
+  filoSol(c, 578, 160, 214);
 
   // ===== REGISTRO: oficina técnica de dos plantas, con pasarela, mástil y antena parabólica =====
   sombraPie(c, 586, 96);
-  chapaOndulada(c, 590, 142, 88, 72, '#2d4147', 4, 'rgba(255,255,255,.05)', 'rgba(0,0,0,.16)');
-  c.fillStyle = 'rgba(0,0,0,.35)'; for (const x of [611, 633, 655]) c.fillRect(x, 142, 0.8, 72);              // juntas de los módulos
-  c.fillStyle = '#3c535a'; c.fillRect(587, 137, 94, 5); c.fillStyle = 'rgba(255,200,140,.28)'; c.fillRect(587, 137, 94, 0.8);
-  c.fillStyle = '#20302f'; c.fillRect(587, 175, 94, 3);                                                         // forjado entre plantas
-  c.strokeStyle = '#3c4c52'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(587, 171); c.lineTo(681, 171);         // barandilla de la pasarela
-  for (let x = 589; x < 681; x += 7) { c.moveTo(x, 171); c.lineTo(x, 175); } c.stroke();
+  // tejado: ventiladores, conducto y antena, detrás del peto
+  for (const [x, y, w, h, s] of [[598, 124, 14, 13, 61], [617, 128, 11, 9, 62], [636, 121, 16, 16, 63], [655, 129, 9, 8, 64]]) { c.fillStyle = '#3a4341'; c.fillRect(x, y, w, h); c.fillStyle = 'rgba(0,0,0,.5)'; for (let q = y + 3; q < y + h - 1; q += 2.2) c.fillRect(x + 2, q, w - 4, 0.9); desgaste(c, x, y, w, h, s, 1.3); contornoB(c, x, y, w, h, 1); vigaVieja(c, x - 1, y - 1.6, w + 2, 2.6, '#505854', s + 10); }
+  c.strokeStyle = '#a9aba0'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(629, 126, 5, 2.4, -0.4, 0, Math.PI); c.stroke();
+  paredVieja(c, 590, 142, 88, 72, '#3a4240', 4, 65);
+  for (const x of [590, 611, 633, 655, 673.6]) { c.fillStyle = '#272f2f'; c.fillRect(x, 142, 4.4, 72); c.fillStyle = 'rgba(214,164,102,.28)'; c.fillRect(x + 3.6, 142, 0.6, 72); c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(x - 0.5, 142, 0.8, 72); }   // pilastras
+  vigaVieja(c, 586, 135.6, 96, 6.8, '#4a524e', 66); vigaVieja(c, 586, 174, 96, 4.6, '#363f3d', 67); vigaVieja(c, 588, 207, 92, 3, '#2c3534', 68);
+  c.strokeStyle = '#475250'; c.lineWidth = 1; c.beginPath(); c.moveTo(587, 170.4); c.lineTo(681, 170.4); for (let x = 589; x < 681; x += 7) { c.moveTo(x, 170.4); c.lineTo(x, 174); } c.stroke();   // barandilla de la pasarela
   for (let k = 0; k < 4; k++) { marcoVentana(c, 597 + k * 20, 150, 13, 18); marcoVentana(c, 597 + k * 20, 184, 13, 18); }
-  aireAcond(c, 600, 129); aireAcond(c, 640, 129);
-  c.strokeStyle = '#8b989a'; c.lineWidth = 1.3; c.beginPath(); c.ellipse(625, 131, 5, 2.4, -0.4, 0, Math.PI); c.stroke();   // antena parabólica en el tejado
-  c.strokeStyle = '#3d4f56'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(668, 137); c.lineTo(668, 116); c.stroke();             // mástil
-  filoSol(c, 681, 137, 214);
+  c.fillStyle = '#0a1012'; c.fillRect(682, 146, 2.6, 68); c.fillStyle = '#5b5d52'; c.fillRect(682.6, 146, 1, 68);   // bajante
+  barraB(c, 668, 137, 668, 113, 1.3, '#3d4a4c');   // mástil de la manga de viento
+  filoSol(c, 681, 142, 214);
 
   // ===== MUELLE: depósitos, bote salvavidas en su pescante y la grúa =====
   sombraPie(c, 698, 172, 5);
-  // depósitos verticales con cúpula, aros y escalerilla
-  for (const [x, w, h] of [[702, 30, 26], [738, 24, 20]]) {
-    const top = 214 - h, g = c.createLinearGradient(x, 0, x + w, 0);
-    g.addColorStop(0, '#2c3434'); g.addColorStop(0.55, '#5c6464'); g.addColorStop(0.85, '#7d7f78'); g.addColorStop(1, '#3a4040');
-    c.fillStyle = g; c.fillRect(x, top, w, h); c.beginPath(); c.ellipse(x + w / 2, top, w / 2, w * 0.22, 0, Math.PI, 0); c.fill();
-    c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(x, top + h * 0.35, w, 1.2); c.fillRect(x, top + h * 0.7, w, 1.2);
-    c.fillStyle = 'rgba(208,106,43,.8)'; c.fillRect(x + 3, top + h * 0.42, w * 0.4, 2.4);                  // franja de identificación
-    c.strokeStyle = '#2a3132'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x + w - 4, top - 2); c.lineTo(x + w - 4, 214); c.moveTo(x + w - 1.5, top - 2); c.lineTo(x + w - 1.5, 214);
-    for (let y = top; y < 214; y += 3) { c.moveTo(x + w - 4, y); c.lineTo(x + w - 1.5, y); } c.stroke();
+  cajaMadera(c, 685.4, 203, 10, 10, 91); bidon(c, 768, 202, 6.4, 11, '#28505a', 92); bidon(c, 761.6, 203, 6, 10, '#6d3a22', 93); cajaMadera(c, 880, 202, 13, 11, 94); cajaMadera(c, 883, 193, 9, 9, 95);
+  for (const [x, w, h] of [[702, 30, 28], [738, 22, 21]]) {   // depósitos con cúpula, zunchos y escalerilla
+    const top = 214 - h, g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#171d1d'); g.addColorStop(0.4, '#4d514d'); g.addColorStop(0.72, '#8d8674'); g.addColorStop(0.86, '#6a675b'); g.addColorStop(1, '#232929');
+    c.fillStyle = g; c.beginPath(); c.moveTo(x, 214); c.lineTo(x, top); c.ellipse(x + w / 2, top, w / 2, w * 0.24, 0, Math.PI, 0); c.lineTo(x + w, 214); c.closePath(); c.fill();
+    desgaste(c, x, top - 2, w, h + 2, x, 1.3); c.strokeStyle = '#090e0f'; c.lineWidth = 1.2; c.stroke(); c.beginPath(); c.ellipse(x + w / 2, top, w / 2, w * 0.24, 0, Math.PI, 0); c.stroke();
+    for (const q of [0.02, 0.36, 0.72]) { c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(x, top + h * q + 1.8, w, 1.1); c.fillStyle = 'rgba(180,160,125,.45)'; c.fillRect(x, top + h * q, w, 1.8); }
+    c.fillStyle = 'rgba(196,92,36,.85)'; c.fillRect(x + 3, top + h * 0.48, w * 0.42, 3);
+    c.strokeStyle = '#0d1314'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x + w - 5, top - 2); c.lineTo(x + w - 5, 214); c.moveTo(x + w - 1.8, top - 2); c.lineTo(x + w - 1.8, 214); for (let y = top; y < 214; y += 3) { c.moveTo(x + w - 5, y); c.lineTo(x + w - 1.8, y); } c.stroke();
   }
-  c.strokeStyle = '#3c4446'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(732, 206); c.lineTo(738, 206); c.moveTo(762, 208); c.lineTo(778, 208); c.lineTo(778, 214); c.stroke();   // tuberías
+  c.strokeStyle = '#0a1012'; c.lineWidth = 3; c.beginPath(); c.moveTo(732, 206); c.lineTo(738, 206); c.stroke(); c.strokeStyle = '#6a6250'; c.lineWidth = 1.7; c.stroke();
   // bote salvavidas cerrado (casco naranja, toldo blanco) en su pescante
-  c.fillStyle = '#2e393d'; c.fillRect(776, 198, 2, 16); c.fillRect(802, 198, 2, 16); c.fillRect(774, 197, 32, 1.6);
-  const gbs = c.createLinearGradient(0, 188, 0, 200); gbs.addColorStop(0, '#f08a45'); gbs.addColorStop(1, '#9c461c');
-  c.fillStyle = gbs; c.beginPath(); c.moveTo(772, 192); c.lineTo(808, 192); c.quadraticCurveTo(806, 199, 798, 200); c.lineTo(782, 200); c.quadraticCurveTo(774, 199, 772, 192); c.closePath(); c.fill();
-  c.fillStyle = '#e8e2d2'; c.beginPath(); c.moveTo(775, 192); c.quadraticCurveTo(790, 182, 805, 192); c.closePath(); c.fill();
-  c.fillStyle = '#2b3438'; for (const x of [781, 789, 797]) c.fillRect(x, 188.5, 3, 1.6);                     // ojos de buey del toldo
-  c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(774, 192.4, 32, 0.6);
-  // grúa: torre de celosía, cabina, pluma de celosía, contrapluma con contrapeso y cables de la cúspide
-  { const g = c.createLinearGradient(852, 0, 868, 0); g.addColorStop(0, '#26363c'); g.addColorStop(1, '#4a5d63');
-    c.fillStyle = g; c.fillRect(852, 128, 3, 86); c.fillRect(865, 128, 3, 86); }
-  c.strokeStyle = '#2c3d43'; c.lineWidth = 1; c.beginPath(); for (let y = 130; y < 212; y += 10) { c.moveTo(855, y); c.lineTo(865, y + 10); c.moveTo(865, y); c.lineTo(855, y + 10); } c.stroke();
-  c.fillStyle = '#2d3c41'; c.fillRect(848, 210, 24, 4);                                                       // base
-  c.fillStyle = '#3d545b'; c.fillRect(842, 110, 36, 20); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(842, 110, 36, 0.8);   // cabina
-  marcoVentana(c, 848, 114, 14, 9); c.fillStyle = '#d0a63a'; c.fillRect(842, 127, 36, 1.6);
-  c.strokeStyle = '#2b3a40'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(860, 110); c.lineTo(860, 92); c.stroke();   // cúspide
-  c.strokeStyle = '#4b6168'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(866, 110); c.lineTo(972, 104); c.moveTo(866, 118); c.lineTo(972, 108); c.stroke();   // pluma: cordones
-  c.lineWidth = 0.8; c.beginPath(); for (let x = 866; x < 970; x += 8) { const a = 110 - (x - 866) * 0.0566, b = 118 - (x - 866) * 0.0943; c.moveTo(x, a); c.lineTo(x + 8, b - 0.75); } c.stroke();
-  c.strokeStyle = '#4b6168'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(842, 114); c.lineTo(818, 116); c.stroke();   // contrapluma
-  c.fillStyle = '#566064'; c.fillRect(812, 114, 12, 10); c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(812, 119, 12, 0.8);   // contrapeso
-  c.strokeStyle = '#1b262b'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(860, 92); c.lineTo(972, 104); c.moveTo(860, 92); c.lineTo(818, 115); c.stroke();   // tirantes
-  c.strokeStyle = 'rgba(255,190,130,.4)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(866, 109.4); c.lineTo(972, 103.4); c.stroke();
-  filoSol(c, 868, 128, 214, 0.3); filoSol(c, 878, 110, 130, 0.3);
+  c.fillStyle = '#0b1113'; c.fillRect(775, 197, 4, 17); c.fillRect(801, 197, 4, 17); c.fillRect(772, 199.6, 36, 2.4); c.fillStyle = '#4d5550'; c.fillRect(776.4, 199, 1, 15); c.fillRect(802.4, 199, 1, 15);
+  const gbs = c.createLinearGradient(0, 188, 0, 200); gbs.addColorStop(0, '#e87a35'); gbs.addColorStop(0.5, '#b4521f'); gbs.addColorStop(1, '#5f2810'); c.fillStyle = gbs; c.beginPath(); c.moveTo(771, 191.4); c.lineTo(809, 191.4); c.quadraticCurveTo(807, 199.4, 798, 200.4); c.lineTo(782, 200.4); c.quadraticCurveTo(773, 199.4, 771, 191.4); c.closePath(); c.fill(); c.strokeStyle = '#140a05'; c.lineWidth = 1; c.stroke();
+  const gto = c.createLinearGradient(0, 182, 0, 192); gto.addColorStop(0, '#f0e6cc'); gto.addColorStop(1, '#9f937c'); c.fillStyle = gto; c.beginPath(); c.moveTo(774, 191.4); c.quadraticCurveTo(790, 180, 806, 191.4); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#1c2426'; for (const x of [781, 788.4, 796]) c.fillRect(x, 187.4, 3.2, 2); c.fillStyle = 'rgba(255,220,170,.5)'; c.fillRect(773, 192.2, 34, 0.7); desgaste(c, 774, 192, 32, 8, 96, 0.9);
+  // grúa: torre de celosía, cabina, pluma, contrapeso y tirantes, en ocre gastado
+  const OC = '#6b5230', LO = 'rgba(244,196,122,.55)';
+  for (let y = 130; y < 210; y += 10) { barraB(c, 853.5, y, 866.5, y + 10, 1.2, '#4d3c24', 'rgba(230,180,110,.35)'); barraB(c, 866.5, y, 853.5, y + 10, 1.2, '#4d3c24', 'rgba(230,180,110,.35)'); }
+  barraB(c, 853.5, 128, 853.5, 214, 2.8, OC, 'rgba(0,0,0,0)'); barraB(c, 866.5, 128, 866.5, 214, 2.8, OC, 'rgba(0,0,0,0)'); c.fillStyle = LO; c.fillRect(867, 128, 0.7, 84); c.fillRect(854, 128, 0.5, 84);
+  vigaVieja(c, 845, 208, 30, 6, '#3c4442', 97);
+  barraB(c, 860, 112, 860, 91, 2.2, OC, LO);
+  for (let x = 866; x < 966; x += 8) { const a = 110 - (x - 866) * 0.0566, b = 118 - (x - 866) * 0.0943; barraB(c, x, a, x + 8, b - 0.75, 0.9, '#4d3c24', 'rgba(230,180,110,.3)'); barraB(c, x + 8, a - 0.45, x + 8, b - 0.75, 0.8, '#4d3c24', 'rgba(0,0,0,0)'); }
+  barraB(c, 866, 110, 972, 104, 2.1, OC, LO); barraB(c, 866, 118, 972, 108, 2.1, OC, LO); barraB(c, 844, 114, 816, 116, 2.2, OC, LO);   // pluma y contrapluma
+  c.fillStyle = '#3d4442'; c.fillRect(810, 112, 14, 13); desgaste(c, 810, 112, 14, 13, 98, 1.4); contornoB(c, 810, 112, 14, 13, 1.1); c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(810, 118, 14, 0.9);   // contrapeso
+  c.strokeStyle = '#12191b'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(860, 91); c.lineTo(972, 104); c.moveTo(860, 91); c.lineTo(818, 113); c.stroke();   // tirantes
+  paredVieja(c, 842, 109, 36, 19, '#7a5c2e', 6, 99); vigaVieja(c, 840, 107, 40, 3.4, '#5b4a2c', 101); marcoVentana(c, 848, 114, 14, 9); c.save(); c.beginPath(); c.rect(842, 125.4, 36, 3); c.clip(); c.fillStyle = '#c09a35'; c.fillRect(842, 125.4, 36, 3); c.fillStyle = '#14191a'; for (let x = 840; x < 880; x += 6) { c.beginPath(); c.moveTo(x, 128.4); c.lineTo(x + 3, 125.4); c.lineTo(x + 5.4, 125.4); c.lineTo(x + 2.4, 128.4); c.closePath(); c.fill(); } c.restore();
+  filoSol(c, 878, 110, 128, 0.35);
+}
+// Cristales encendidos: parteluz, travesaño y la silueta de lo que hay dentro (v464). n = semilla de la silueta
+function cristalera(c, x, y, w, h, n) {
+  c.fillStyle = 'rgba(62,30,8,.42)'; const a = az(n, 1) * w * 0.4; c.fillRect(x + a, y + h * 0.62, w * 0.45, h * 0.38); c.fillRect(x + w * 0.12, y + h * 0.76, w * 0.76, h * 0.24); if (az(n, 2) > 0.5) c.fillRect(x + w * (0.55 + az(n, 3) * 0.25), y + h * 0.36, w * 0.13, h * 0.4);
+  c.fillStyle = '#10181a'; c.fillRect(x + w / 2 - 0.45, y, 0.9, h); if (h > 11) c.fillRect(x, y + h * 0.46, w, 0.8);
 }
 
 // ---- Lo que se MUEVE (cada fotograma) ----
@@ -38687,8 +38717,8 @@ function dibujarEdificiosVivos(c, t, colgarSub) {
   // ventanas que se encienden y apagan (cada una a su ritmo)
   ventana(c, 46, 180, 12, 9, t, 1); ventana(c, 66, 180, 12, 9, t, 2);
   for (let k = 0; k < 3; k++) { ventana(c, 284 + k * 13, 160, 9, 12, t, 10 + k); ventana(c, 446 + k * 13, 160, 9, 12, t, 20 + k); }
-  ventana(c, 514, 172, 14, 10, t, 30); ventana(c, 534, 172, 14, 10, t, 31); ventana(c, 554, 172, 14, 10, t, 32);
-  for (let k = 0; k < 4; k++) { ventana(c, 597 + k * 20, 150, 13, 18, t, 40 + k, '#8fdcd3'); ventana(c, 597 + k * 20, 184, 13, 18, t, 50 + k, '#8fdcd3'); }
+  ventana(c, 514, 172, 14, 10, t, 30); ventana(c, 534, 172, 14, 10, t, 31); ventana(c, 554, 172, 14, 10, t, 32); for (let k = 0; k < 3; k++) cristalera(c, 514 + k * 20, 172, 14, 10, 30 + k);
+  for (let k = 0; k < 4; k++) { ventana(c, 597 + k * 20, 150, 13, 18, t, 40 + k); cristalera(c, 597 + k * 20, 150, 13, 18, 40 + k); ventana(c, 597 + k * 20, 184, 13, 18, t, 50 + k); cristalera(c, 597 + k * 20, 184, 13, 18, 50 + k); }
   ventana(c, 848, 114, 14, 9, t, 60);
   // vapor de la chimenea
   for (let k = 0; k < 4; k++) { const f = ((t * 0.25 + k / 4) % 1); c.fillStyle = `rgba(200,210,210,${0.28 * (1 - f)})`; c.beginPath(); c.arc(472 + f * 14, 80 - f * 40, 4 + f * 9, 0, 6.283); c.fill(); }
@@ -38704,10 +38734,10 @@ function dibujarEdificiosVivos(c, t, colgarSub) {
     c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(541 - lw, yb + h / 2 - 0.5, lw * 2, 0.5); }
   if (Math.sin(t * 2.4) > 0) { const gl = c.createRadialGradient(541, 30, 0, 541, 30, 12); gl.addColorStop(0, 'rgba(255,80,60,.95)'); gl.addColorStop(1, 'rgba(255,80,60,0)'); c.fillStyle = gl; c.fillRect(529, 18, 24, 24); }
   // banderín del Registro
-  { c.fillStyle = '#b8904f'; c.beginPath(); c.moveTo(668, 116);
-    for (let k = 0; k <= 6; k++) c.lineTo(668 + k * 2.4, 116 + k * 0.5 + Math.sin(t * 4 - k * 0.8) * 1.2);
-    for (let k = 6; k >= 0; k--) c.lineTo(668 + k * 2.4, 122 - k * 0.5 + Math.sin(t * 4 - k * 0.8) * 1.2);
-    c.closePath(); c.fill(); }
+  { const onda = k => Math.sin(t * 3.4 - k * 0.9) * (0.4 + k * 0.32), yy = k => 114.6 + k * 0.75 + onda(k);   // v464: manga de viento
+    for (let k = 0; k < 5; k++) { const x0 = 668.6 + k * 4, x1 = x0 + 4, h0 = 3.2 - k * 0.32, h1 = 3.2 - (k + 1) * 0.32; c.fillStyle = k % 2 ? '#e4d8c0' : '#b83a24';
+      c.beginPath(); c.moveTo(x0, yy(k) - h0); c.lineTo(x1 + 0.2, yy(k + 1) - h1); c.lineTo(x1 + 0.2, yy(k + 1) + h1); c.lineTo(x0, yy(k) + h0); c.closePath(); c.fill(); }
+    c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.moveTo(668.6, yy(0) + 0.6); c.lineTo(688.6, yy(5) + 0.4); c.lineTo(688.6, yy(5) + 1.6); c.lineTo(668.6, yy(0) + 3.2); c.closePath(); c.fill(); }
   // baliza roja en la punta de la grúa
   if (Math.sin(t * 2.1 + 1) > 0.2) { const gb = c.createRadialGradient(974, 104, 0, 974, 104, 9); gb.addColorStop(0, 'rgba(255,80,60,.9)'); gb.addColorStop(1, 'rgba(255,80,60,0)'); c.fillStyle = gb; c.fillRect(965, 95, 18, 18); }
   // cable, motón y submarino colgado (se mece despacio)
