@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v460</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v462</span></p>
     </div>
   </div>
 
@@ -11022,22 +11022,24 @@ const RES_LUZ = 0.5;   // fracción de resolución de la capa de oscuridad
 // los abanicos de rayos (desde el foco y desplazados hasta ±1,2 m) sumados a 1/12 de la resolución de la pantalla y algo
 // desenfocados; al estirarla, el borde de cada sombra sale en degradado
 const luzSuaveCv = document.createElement('canvas'), luzSuaveCtx = luzSuaveCv.getContext('2d');
-const mascLuzCv = document.createElement('canvas'), mascLuzCtx = mascLuzCv.getContext('2d'), RES_MASC = 0.08;
+const mascLuzCv = document.createElement('canvas'), mascLuzCtx = mascLuzCv.getContext('2d'), RES_MASC = 0.08, MASC_M = 4;
 function capaLuzSuave() {
   const w = Math.ceil(luzCv.width / 2), h = Math.ceil(luzCv.height / 2);   // a la mitad de la capa de oscuridad: la luz es un degradado suave
   if (luzSuaveCv.width !== w || luzSuaveCv.height !== h) { luzSuaveCv.width = w; luzSuaveCv.height = h; }
   return luzSuaveCtx;
 }
+const mascBlurCv = document.createElement('canvas'), mascBlurCtx = mascBlurCv.getContext('2d');   // v462
 function mascaraLuzSuave(pvs) {
-  const w = Math.max(8, Math.ceil(W * RES_MASC)), h = Math.max(8, Math.ceil(H * RES_MASC)), m = mascLuzCtx;
+  const w = Math.max(8, Math.ceil(W * RES_MASC)) + 2 * MASC_M, h = Math.max(8, Math.ceil(H * RES_MASC)) + 2 * MASC_M, m = mascLuzCtx;
   if (mascLuzCv.width !== w || mascLuzCv.height !== h) { mascLuzCv.width = w; mascLuzCv.height = h; }
   m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, w, h);
-  m.setTransform(RES_MASC, 0, 0, RES_MASC, 0, 0); m.globalCompositeOperation = 'lighter';
-  if ('filter' in m) m.filter = 'blur(1.2px)';
+  m.setTransform(RES_MASC, 0, 0, RES_MASC, MASC_M, MASC_M); m.globalCompositeOperation = 'lighter';
   m.fillStyle = `rgba(255,255,255,${(1 / pvs.length).toFixed(4)})`;
   for (const p of pvs) m.fill(p);
-  if ('filter' in m) m.filter = 'none';
-  return mascLuzCv;
+  if (!('filter' in m)) return mascLuzCv;
+  const b = mascBlurCv; if (b.width !== w || b.height !== h) { b.width = w; b.height = h; }   // v462
+  const n = mascBlurCtx; n.globalCompositeOperation = 'copy'; n.filter = 'blur(1.2px)'; n.drawImage(mascLuzCv, 0, 0); n.filter = 'none';
+  return b;
 }
 const cam = { x: 0, y: 0, esc: 8, base: 8, zoom: 1 };   // v266: esc = base (según la pantalla) × zoom (acople)
 const area = { top: 0, bottom: 0 };
@@ -11250,20 +11252,28 @@ const RAYOS_SOL = (() => {
   for (let k = 0; k < 22; k++) out.push({ a: r() - 0.5, w: 0.005 + r() * r() * 0.026, b: 0.25 + r() * 0.75, o1: 0.25 + r() * 0.5, f1: r() * 6.28, o2: 0.7 + r() * 0.9, f2: r() * 6.28 });
   return out;
 })();
-const rayosCv = document.createElement('canvas'), rayosCtx = rayosCv.getContext('2d');
+const rayosCv = document.createElement('canvas'), rayosCtx = rayosCv.getContext('2d'), rayosU = { n: 9, t: -1 };
 // c: contexto destino; w, h: tamaño en píxeles; ySup: y en pantalla de la superficie (puede estar por encima);
 // xFuente: x en pantalla del punto hacia el que convergen; largo: píxeles en los que el haz se desvanece; fuerza 0..1
-function pintarRayosSol(c, w, h, t, ySup, xFuente, largo, fuerza, intens = 1) {
+function pintarRayosSol(c, w, h, t, ySup, xFuente, largo, fuerza, intens = 1, agua = null) {   // agua (v462): color del agua según el píxel de alto; si viene, se pinta debajo y se copia todo junto
   if (fuerza <= 0.01) return;
-  const R = 8, rw = Math.ceil(w / R) + 2, rh = Math.ceil(h / R) + 2;
+  const R = 8, MG = 10, rw = Math.ceil(w / R) + 2 + 2 * MG, rh = Math.ceil(h / R) + 2 + 2 * MG, U = rayosU;   // v462: MG celdas de margen
+  const copiar = (dx, dy) => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = agua ? 'source-over' : 'lighter'; c.imageSmoothingEnabled = true;
+    if (ySup > 0 && !agua) { c.beginPath(); c.rect(0, ySup, w, h); c.clip(); }   // nunca en el cielo
+    c.drawImage(rayosCv, 0, 0, rw, rh, dx - MG * R, dy - MG * R, rw * R, rh * R); c.restore(); };
+  if (U.w === w && U.h === h && U.i === intens && U.a === !!agua && ++U.n < 4 && t >= U.t && t - U.t < 0.2) {
+    const dx = xFuente - U.x, dy = ySup - U.y; if (Math.abs(dx) < (MG - 1) * R && Math.abs(dy) < (MG - 1) * R) { copiar(dx, dy); return; } }
+  U.w = w; U.h = h; U.i = intens; U.a = !!agua; U.n = 0; U.t = t; U.x = xFuente; U.y = ySup;
   if (rayosCv.width !== rw || rayosCv.height !== rh) { rayosCv.width = rw; rayosCv.height = rh; }
-  const k = rayosCtx; k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, rw, rh); k.setTransform(1 / R, 0, 0, 1 / R, 0, 0);
+  const k = rayosCtx; k.setTransform(1, 0, 0, 1, 0, 0); k.clearRect(0, 0, rw, rh); k.setTransform(1 / R, 0, 0, 1 / R, MG, MG);
+  if (agua) { const m = MG * R, T = h + 2 * m, ga = k.createLinearGradient(0, -m, 0, h + m); ga.addColorStop(0, agua(-m)); ga.addColorStop(m / T, agua(0)); ga.addColorStop((m + h) / T, agua(h)); ga.addColorStop(1, agua(h + m));
+    k.globalCompositeOperation = 'source-over'; k.fillStyle = ga; k.fillRect(-m - R, -m - R, w + 2 * m + 2 * R, T + 2 * R); }
   k.globalCompositeOperation = 'lighter';
   const D = h * 2.4, fx = xFuente + Math.sin(t * 0.07) * w * 0.03, fy = ySup - D;   // fuente muy por encima: abanico suave
   const g = k.createRadialGradient(fx, fy, D, fx, fy, D + largo);
   g.addColorStop(0, `rgba(205,245,240,${0.22 * intens})`); g.addColorStop(0.18, `rgba(195,240,238,${0.14 * intens})`); g.addColorStop(0.5, `rgba(180,230,235,${0.055 * intens})`); g.addColorStop(1, 'rgba(170,225,235,0)');
   k.fillStyle = g;
-  k.save(); k.beginPath(); k.rect(0, Math.max(0, ySup), w, h); k.clip();   // solo bajo el agua, nunca en el cielo
+  k.save(); k.beginPath(); { const yA = Math.max(-MG * R, ySup - R); k.rect(-MG * R, yA, w + 2 * MG * R, h + 2 * MG * R); } k.clip();   // solo bajo el agua, nunca en el cielo
   const Lr = D + largo + 10, abanico = 1.5 * w / D;
   for (const q of RAYOS_SOL) {
     // titileo: producto de dos ondas lentas (la superficie enfoca y desenfoca) y vaivén del abanico
@@ -11278,10 +11288,9 @@ function pintarRayosSol(c, w, h, t, ySup, xFuente, largo, fuerza, intens = 1) {
   if (ySup > -h * 0.3) {
     const gs = k.createLinearGradient(0, ySup, 0, ySup + h * 0.22);
     gs.addColorStop(0, `rgba(210,245,240,${0.14 * fuerza})`); gs.addColorStop(1, 'rgba(210,245,240,0)');
-    k.fillStyle = gs; k.fillRect(0, Math.max(0, ySup), w, h * 0.22);
+    k.fillStyle = gs; { const yA = Math.max(-MG * R, ySup - R); k.fillRect(-MG * R, yA, w + 2 * MG * R, h * 0.22); }
   }
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true;
-  c.drawImage(rayosCv, 0, 0, rw, rh, 0, 0, rw * R, rh * R); c.restore();
+  copiar(0, 0);
 }
 /* ---------------------------------------------------------------------
    v235 · BARRA FLOTANTE DE GOLPES (mejora M1 del autor; plan de mejoras, punto 5)
@@ -11396,7 +11405,7 @@ function dibujarBarraGolpe(dt, sx, sy, E, s, I) {
    Además, una pared lejana muy tenue junto a cada pared (contrafuertes al fondo del cañón, a media velocidad).
    En Unity: un Tilemap o sprites por tramo con el detalle horneado en la textura, y un fondo con parallax.
    --------------------------------------------------------------------- */
-const PARED = { TES: 16, BANDA: 12, MAX: 30, cache: new Map(), lado: -1, mask: null };
+const PARED = { TES: 16, BANDA: 12, MAX: 110, COL: 40, meta: new Map(), colU: null, cache: new Map(), lado: -1, mask: null };
 // v443: la roca lisa más allá de la textura, más oscura que el color medio de la roca (antes igual): así se lee como roca
 // en sombra que se hunde hacia dentro, no como una niebla gris. FONDO = cuánto se oscurece (0 = igual, 1 = negro)
 PARED.FONDO = 0.45;
@@ -11465,7 +11474,7 @@ function manchaP(g, cx, cy, rx, ry, sem, n = 10, irr = 0.22, rot = 0) {
 // pinta también los de sus dos vecinas (con su misma semilla y posición), y así no se cortan en la junta
 function vecinasP(y0, f) {
   const ti = Math.floor(y0 / PARED.TES + 1e-6);
-  for (const t of [ti - 1, ti, ti + 1]) { if (t < 0) continue; const ty0 = t * PARED.TES, xc = paredU(ty0 + PARED.TES / 2); f(t, ty0, ty0 + PARED.TES, xc - PARED.BANDA - 1, xc + 0.5); }
+  for (const t of [ti - 1, ti, ti + 1]) { if (t < 0) continue; const ty0 = t * PARED.TES, xc = paredU(ty0 + PARED.TES / 2); if (PARED.colU && xc - PARED.BANDA - 10 > PARED.colU[1]) continue; f(t, ty0, ty0 + PARED.TES, xc - PARED.BANDA - 1, xc + 0.5); }   // v462: colU
 }
 // Almohadillas de cada tramo: se calculan una vez (las usan también los vecinos) con una rejilla para comprobar solapes
 const almCache = new Map();
@@ -11708,15 +11717,24 @@ function talladoCueva(c) { if (!c._talla) avanzarTalla(c, Infinity); return c._t
 function avanzarTalla(c, presupuesto) {
   if (c._talla) return true;
   const t0 = performance.now();
-  if (!c._tallaObra) c._tallaObra = { i: 0, M: c._mascT || (c._mascT = mascaraTalla(c)), camino: new Path2D(), runs: [], ms: 0 };
+  if (!c._tallaObra) c._tallaObra = { i: 0, M: c._mascT || (c._mascT = mascaraTalla(c)), camino: new Path2D(), runs: [], ms: 0, trozos: [] };
   const O = c._tallaObra;
   while (O.i < c.circ.length) { tallarCirculo(c, c.circ[O.i++], O); if ((O.i & 7) === 0 && performance.now() - t0 > presupuesto) break; }
   O.ms += performance.now() - t0;
   if (O.i < c.circ.length) return false;
-  c._talla = { camino: O.camino, runs: O.runs, ms: O.ms }; c._tallaObra = null; return true;
+  c._talla = { camino: O.camino, runs: O.runs, ms: O.ms, trozos: O.trozos }; c._tallaObra = null; return true;
+}
+// v462: el contorno de la cueva que cabe en la vista (x0..x1, y0..y1, en metros). Se junta de los trozos de cada círculo y
+// se guarda mientras la vista no salga de su casilla (con margen), así no se rehace en cada fotograma.
+function caminoVisibleT(T, x0, y0, x1, y1) {
+  if (!T.trozos || T.trozos.length < 24) return T.camino;
+  const V = T.vis; if (V && x0 >= V.x0 && x1 <= V.x1 && y0 >= V.y0 && y1 <= V.y1 && V.x1 - V.x0 < (x1 - x0) * 2 + 40) return V.p;
+  const m = 14, N = { x0: x0 - m, x1: x1 + m, y0: y0 - m, y1: y1 + m, p: new Path2D() };
+  for (const t of T.trozos) if (t.x1 > N.x0 && t.x0 < N.x1 && t.y1 > N.y0 && t.y0 < N.y1) N.p.addPath(t.p);
+  T.vis = N; return N.p;
 }
 function tallarCirculo(c, k, O) {
-  const { M, camino, runs } = O, fondo = fondoReal(), vec = vecinasCueva(c);
+  const { M, runs } = O, camino = new Path2D(), fondo = fondoReal(), vec = vecinasCueva(c);   // v462: el trozo de este círculo, aparte
   const enRoca = (x, y) => y > 0 && y < fondo && (x <= Fosa.izq(y) || x >= Fosa.der(y)) && !vec.some(o => x > o.minX && x < o.maxX && y > o.minY && y < o.maxY && aguaDeCueva(o, x, y));
   {
     const n = Math.max(24, Math.ceil(2 * Math.PI * k.r / TALLA.paso)), cerca = [];
@@ -11750,6 +11768,7 @@ function tallarCirculo(c, k, O) {
       if (primero) { camino.moveTo(X[i], Y[i]); primero = false; } else camino.lineTo(X[i], Y[i]);
     }
     camino.closePath();
+    O.camino.addPath(camino); if (O.trozos) O.trozos.push({ p: camino, x0: k.x - k.r - 1.2, x1: k.x + k.r + 1.2, y0: k.y - k.r - 1.2, y1: k.y + k.r + 1.2 });   // v462
     // Tramos que dan a la roca
     const expuesto = new Uint8Array(n); let alguno = false, todos = true;
     for (let i = 0; i < n; i++) { expuesto[i] = est[i] === 0 && enRoca(X[i], Y[i]) ? 1 : 0; if (expuesto[i]) alguno = true; else todos = false; }
@@ -11941,6 +11960,10 @@ function bordesCuevaP(g, X, Y, R, lado, y0, y1) {
     for (const r of talladoCueva(c).runs) if (r.y1 > y0 - m && r.y0 < y1 + m) { r.roca = rocaDe(c); lista.push(r); }   // v458: la roca de su zona
   for (const c of Fosa.cuevas()) { const g = c.lado === lado && c._gruta;   // v291: el borde de la gruta abierta
     if (g && g.abierta && g.maxY > y0 - m && g.minY < y1 + m) for (const r of (g.talla || tallaGruta(c, g)).runs) if (r.y1 > y0 - m && r.y0 < y1 + m) { r.roca = rocaDe(c); lista.push(r); } }
+  if (PARED.colU) { const [ca, cb] = PARED.colU, n0 = lista.length ? lista[0].roca : -1; let q = 0;   // v462
+    for (const r of lista) { if (r.u0 === undefined) { let a = Infinity, b = -Infinity; for (let i = 0; i < r.n; i++) { const x = r.p[i * 4]; if (x < a) a = x; if (x > b) b = x; } r.u0 = a; r.u1 = b; }
+      const a = U > 0 ? r.u0 : -r.u1, b = U > 0 ? r.u1 : -r.u0; if (b > ca - 6 && a < cb + 6) lista[q++] = r; }
+    lista.length = q; if (q && n0 !== lista[0].roca) { const k = lista.findIndex(r => r.roca === n0); if (k > 0) [lista[0], lista[k]] = [lista[k], lista[0]]; } }
   if (!lista.length) return;
   const z = zonaPared((y0 + y1) / 2), PX = x => X(U * x);
   g.save(); g.lineJoin = 'round'; g.lineCap = 'round';
@@ -12016,7 +12039,7 @@ function bordesCuevaP(g, X, Y, R, lado, y0, y1) {
   g.restore();
 }
 // ---------- Hornear una tesela (lado, índice, resolución) ----------
-function hornearPared(lado, i, R) {
+function hornearPared(lado, i, R, col = 0) {   // col (v462): columna, contada desde la pared hacia la roca
   PARED.lado = lado;
   const TES = PARED.TES, y0 = i * TES, y1 = y0 + TES;
   prepararMascara(y0, y1);
@@ -12039,29 +12062,32 @@ function hornearPared(lado, i, R) {
   let uCueva = Infinity; for (const [, y] of borde) uCueva = Math.min(uCueva, uCuevaY(y));
   let xBase = 1e9; for (const [, y] of borde) xBase = Math.min(xBase, paredBaseU(Math.max(0, y)));   // v443
   const x0 = Math.min(xMin - PARED.BANDA - 1, xBase - PARED.BANDA - 1, uCueva), x1 = xMax + 0.6;
-  const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil((x1 - x0) * R)); cv.height = Math.ceil(TES * R);
-  const g = cv.getContext('2d'), X = x => (x - x0) * R, Y = y => (y - y0) * R;
+  const w = Math.max(1, Math.ceil((x1 - x0) * R)); if (col < 0) { PARED.mask = null; return { x0, w }; }   // v462: solo la medida del tramo (metaPared)
+  const CP = Math.ceil(PARED.COL * R), pb = Math.max(1, w - col * CP), pa = Math.max(0, pb - CP), ua = x0 + pa / R, ub = x0 + pb / R;   // los píxeles del tramo que pinta esta columna, y en metros
+  PARED.colU = [ua, ub]; const cercaBorde = ub > xMin - PARED.BANDA - 6;   // ¿llega a la zona de la pared? (cantos, sedimento, vida)
+  const cv = document.createElement('canvas'); cv.width = pb - pa; cv.height = Math.ceil(TES * R);
+  const g = cv.getContext('2d'), X = x => (x - x0) * R, Y = y => (y - y0) * R; g.translate(-pa, 0);
   const roca = new Path2D(); roca.moveTo(-5, Y(y0 - 0.5)); for (const [x, y] of borde) roca.lineTo(X(x), Y(y)); roca.lineTo(-5, Y(y1 + 0.5)); roca.closePath();
   g.save(); g.clip(roca);
   const TRANS = 14, zA = zonaPared(y0 - TRANS), zB = zonaPared(y1 + TRANS), rng = mulberry32(hash2(G.semilla + 13 + lado, i));
   const capa = (z, clip) => {   // una geología entera (si la tesela tiene dos zonas, cada una en su parte)
     g.save(); if (clip) g.clip(clip);
-    g.fillStyle = rgbP(z.base); g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = rgbP(z.base); g.fillRect(pa, 0, cv.width, cv.height);
     const manchas = []; vecinasP(y0, (t, ty0, ty1, xr0, xr1) => { for (let k = 0; k < 24; k++) { const id = t * 53 + k; manchas.push([lerp(xr0, xr1, hP(id, 80)), lerp(ty0, ty1, hP(id, 81)), hP(id, 82), hP(id, 83)]); } });
     for (const [cx, cy, a, b] of manchas) {   // manchas grandes de tono (también las de las vecinas: sin cortes en la junta)
-      const r = (1.5 + a * 4) * R, cl = b < 0.5;
+      const r = (1.5 + a * 4) * R, cl = b < 0.5; if (X(cx) + r < pa || X(cx) - r > pb) continue;   // v462
       const gr = g.createRadialGradient(X(cx), Y(cy), 0, X(cx), Y(cy), r); gr.addColorStop(0, rgbP(cl ? z.cla : z.osc, 0.22)); gr.addColorStop(1, rgbP(cl ? z.cla : z.osc, 0));
       g.fillStyle = gr; g.fillRect(X(cx) - r, Y(cy) - r, 2 * r, 2 * r);
     }
-    GEO_PARED[z.id](g, X, Y, x0, x1, y0, y1, z, R);
-    granoP(g, cv.width, cv.height, z, rng, R);
+    GEO_PARED[z.id](g, X, Y, Math.max(x0, ua - 3), Math.min(x1, ub + 3), y0, y1, z, R);
+    granoP(g, w, cv.height, z, rng, R);
     g.restore();
   };
   if (zA === zB) capa(zA);
   else {   // v450: franja de transición entre dos rocas (ver arriba)
     const yb = zA.hasta, sem = 600 + (yb / 100 | 0), sg = lado < 0 ? 1 : 2;
     const f1 = sem * 1.7, f2 = sem * 2.9, junta = u => yb + 2.8 * Math.sin(u / 2.2 + f1) + 0.7 * Math.sin(u / 1.05 + f2) + 1.8 * (fbmP(u / 1.7, sem + 9) - 0.5);   // unos ±5 m en ondas de 5–10 m (la franja con textura mide 12 m de ancho), sin dientes
-    const arriba = new Path2D(); arriba.moveTo(0, 0); arriba.lineTo(cv.width, 0);   // sentido horario (como las elipses)
+    const arriba = new Path2D(); arriba.moveTo(0, 0); arriba.lineTo(w, 0);   // sentido horario (como las elipses)
     const filo = new Path2D(); let pri = true;   // el filo del contacto: solo la junta (no los bordes de la tesela)
     for (let x = x1; x >= x0 - 0.25; x -= 0.25) { const px = X(x), py = Y(junta(x)); arriba.lineTo(px, py); if (pri) { filo.moveTo(px, py); pri = false; } else filo.lineTo(px, py); }
     arriba.closePath();
@@ -12082,18 +12108,20 @@ function hornearPared(lado, i, R) {
     // y los tonos se acercan en la franja: la roca de arriba coge algo del color de la de abajo, y al revés
     const gt = g.createLinearGradient(0, Y(yb - 10), 0, Y(yb + 10));
     gt.addColorStop(0, rgbP(zB.base, 0)); gt.addColorStop(0.45, rgbP(zB.base, 0.2)); gt.addColorStop(0.55, rgbP(zA.base, 0.2)); gt.addColorStop(1, rgbP(zA.base, 0));
-    g.fillStyle = gt; g.fillRect(0, Math.max(0, Y(yb - 10)), cv.width, Y(yb + 10) - Math.max(0, Y(yb - 10)));
+    g.fillStyle = gt; g.fillRect(pa, Math.max(0, Y(yb - 10)), cv.width, Y(yb + 10) - Math.max(0, Y(yb - 10)));
     g.save(); g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = Math.max(1, 0.1 * R); g.stroke(filo); g.restore();   // el contacto, un filo oscuro fino
   }
+  if (cercaBorde) {
   cantosP(g, X, Y, borde, R);
   sedimentoP(g, X, Y, borde, R, y0);
   vidaP(g, X, Y, R, i);
   tapizF(g, y0, y1, y => X(visibleU(Math.max(0, y))) + 1, Y, R, hash2(G.semilla + 7331 + lado, i), y => mascaraP(y) >= 0.5);   // v455
+  }
   bordesCuevaP(g, X, Y, R, lado, y0, y1);   // v289
   // Que la pared conserve el tono de siempre a cada profundidad (más oscura al bajar): se oscurece la tesela entera
   // hasta la luminosidad del color de roca de esa profundidad (BAL.agua.coloresRoca)
   const yc = (y0 + y1) / 2, cR = colorRocaP(yc), zc = zonaPared(yc), lum = c => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
-  const aOsc = clamp(1 - lum(cR) / lum(zc.base), 0, 0.7); if (aOsc > 0.01) { g.fillStyle = `rgba(0,0,0,${aOsc.toFixed(3)})`; g.fillRect(0, 0, cv.width, cv.height); }
+  const aOsc = clamp(1 - lum(cR) / lum(zc.base), 0, 0.7); if (aOsc > 0.01) { g.fillStyle = `rgba(0,0,0,${aOsc.toFixed(3)})`; g.fillRect(pa, 0, cv.width, cv.height); }
   // Hacia dentro, la textura se funde con la roca lisa del fondo de la banda (sin el borde recto de la tesela)
   const tira = document.createElement('canvas'); tira.width = 64; tira.height = 1;
   const cF = fondoRocaP(yc);   // v443: hacia la roca en sombra (antes, el color medio: se veía como niebla)
@@ -12102,20 +12130,32 @@ function hornearPared(lado, i, R) {
   g.fillStyle = rgbP(cF);
   for (let py = 0; py < cv.height; py += hF) {
     const y = y0 + (py + hF / 2) / R, xb = X(Math.min(paredBaseU(Math.max(0, y)) - PARED.BANDA + 0.5, uCuevaY(y) + 4));   // v279: alrededor de una cueva, más adentro · v443: desde la pared base (la repisa entera, con textura) y fila a fila junto a las cuevas
-    g.drawImage(tira, xb, py, anchoF, hF); if (xb > 0) g.fillRect(0, py, xb + 0.5, hF);
+    if (xb < pb && xb + anchoF > pa) g.drawImage(tira, xb, py, anchoF, hF); if (xb > pa) g.fillRect(pa, py, Math.min(xb, pb) - pa + 0.5, hF);
   }
   g.restore();
-  PARED.mask = null;
-  return { cv, x0, y0, R };
+  PARED.mask = null; PARED.colU = null;
+  return { cv, x0: ua, y0, R, col };
 }
-function clavePared(lado, i, R) { return G.semilla + '|' + lado + '|' + i + '|' + Math.round(R * 4); }
-function teselaPared(lado, i, R) {   // la tesela si ya está pintada (y la marca como usada); si no, null
-  const k = clavePared(lado, i, R), C = PARED.cache, t = C.get(k);
+// v462: la medida de un tramo (dónde empieza y cuántos píxeles tiene), guardada; con ella se sabe qué columnas se ven
+function metaPared(lado, i, R) {
+  PARED.lado = lado; const yc = (i + 0.5) * PARED.TES, k = G.semilla + '|' + lado + '|' + i + '|' + Math.round(R * 4) + '|' + Math.round(paredBaseU(yc) * 50), C = PARED.meta;
+  let m = C.get(k); if (!m) { if (C.size > 240) C.clear(); C.set(k, m = hornearPared(lado, i, R, -1)); } return m;
+}
+// Las columnas de un tramo que caen entre xa y xb (metros del mundo). La 0 (la de la pared) va siempre, como antes
+function columnasPared(lado, i, R, xa, xb) {
+  const m = metaPared(lado, i, R), CP = Math.ceil(PARED.COL * R), ua = lado < 0 ? xa : -xb, ub = lado < 0 ? xb : -xa, out = [0];
+  const p0 = (ua - m.x0) * R, p1 = (ub - m.x0) * R; if (p1 <= 0) return out;
+  for (let c = Math.max(1, Math.floor((m.w - p1) / CP)); c * CP < m.w && m.w - c * CP > p0; c++) out.push(c);
+  return out;
+}
+function clavePared(lado, i, R, col = 0) { return G.semilla + '|' + lado + '|' + i + '|' + Math.round(R * 4) + '|' + col; }
+function teselaPared(lado, i, R, col = 0) {   // la tesela si ya está pintada (y la marca como usada); si no, null
+  const k = clavePared(lado, i, R, col), C = PARED.cache, t = C.get(k);
   if (t) { C.delete(k); C.set(k, t); } return t || null;
 }
-function hornearYGuardar(lado, i, R) {
-  const t0 = performance.now(), t = hornearPared(lado, i, R), C = PARED.cache;
-  t.listo = performance.now(); C.set(clavePared(lado, i, R), t);
+function hornearYGuardar(lado, i, R, col = 0) {
+  const t0 = performance.now(), t = hornearPared(lado, i, R, col), C = PARED.cache;
+  t.listo = performance.now(); C.set(clavePared(lado, i, R, col), t);
   (PARED.ms || (PARED.ms = [])).push([i, t.listo - t0]); if (PARED.ms.length > 200) PARED.ms.shift();
   while (C.size > PARED.MAX) C.delete(C.keys().next().value);
 }
@@ -12147,11 +12187,13 @@ function dibujarParedes0(sx, sy, E, y0, y1, fondoR) {
   const i0 = Math.max(0, Math.floor(y0 / PARED.TES)), i1 = Math.floor(Math.min(y1, fondoR) / PARED.TES);
   PARED.vi0 = i0; PARED.vi1 = i1; PARED.vR = R; PARED.vF = fondoR;   // v316: lo que se ve, para la carga
   let falta = null;
-  for (const lado of [-1, 1]) for (let i = i0; i <= i1; i++) {
-    const T = teselaPared(lado, i, R), a = T ? Math.min(1, (ahora - T.listo) / 250) : 0;
-    if (a < 1) { paredLisa(lado, Math.max(i * PARED.TES, y0 - 1), Math.min((i + 1) * PARED.TES, y1 + 1), sx, sy, E); if (!T && !falta) falta = [lado, i]; }
+  const xa = cam.x - W / 2 / E, xb = cam.x + W / 2 / E; PARED.vxa = xa - 12; PARED.vxb = xb + 12;   // v462: lo que se ve, y 12 m más a cada lado para lo siguiente
+  for (const lado of [-1, 1]) for (let i = i0; i <= i1; i++) for (const col of columnasPared(lado, i, R, PARED.vxa, PARED.vxb).reverse()) {   // de dentro hacia la pared
+    const T = teselaPared(lado, i, R, col), a = T ? Math.min(1, (ahora - T.listo) / 250) : 0;
+    if (a < 1) { if (col === 0) paredLisa(lado, Math.max(i * PARED.TES, y0 - 1), Math.min((i + 1) * PARED.TES, y1 + 1), sx, sy, E); if (!T && (!falta || (falta[0] === lado && falta[1] === i))) falta = [lado, i, col]; }   // la de la pared, primero
     if (!T) continue;
-    const w = T.cv.width * k, h = T.cv.height * k, Y = sy(T.y0);
+    { const u0 = T.x0, u1 = T.x0 + T.cv.width / R; if (lado < 0 ? u1 < xa - 1 || u0 > xb + 1 : -u0 < xa - 1 || -u1 > xb + 1) continue; }   // v462: fuera de la pantalla, ni se copia
+    const w = T.cv.width * k + (col ? 1 : 0), h = T.cv.height * k, Y = sy(T.y0);   // v462: un píxel bajo la siguiente, sin costura
     if (a < 1) ctx.globalAlpha = a;
     if (lado < 0) ctx.drawImage(T.cv, sx(T.x0), Y, w, h);
     else { ctx.save(); ctx.translate(sx(-T.x0), Y); ctx.scale(-1, 1); ctx.drawImage(T.cv, 0, 0, w, h); ctx.restore(); }
@@ -12159,15 +12201,15 @@ function dibujarParedes0(sx, sy, E, y0, y1, fondoR) {
   }
   ctx.restore();
   // 3. Como mucho una tesela nueva por fotograma: la que falta en pantalla o, si no, la siguiente fuera de ella
-  if (!falta) for (const i of [i1 + 1, i0 - 1, i1 + 2]) { if (i < 0 || i * PARED.TES >= fondoR) continue; for (const lado of [-1, 1]) if (!PARED.cache.has(clavePared(lado, i, R))) { falta = [lado, i]; break; } if (falta) break; }
+  if (!falta) for (const i of [i1 + 1, i0 - 1, i1 + 2]) { if (i < 0 || i * PARED.TES >= fondoR) continue; for (const lado of [-1, 1]) { const col = columnasPared(lado, i, R, PARED.vxa, PARED.vxb).find(q => !PARED.cache.has(clavePared(lado, i, R, q))); if (col !== undefined) { falta = [lado, i, col]; break; } } if (falta) break; }
   // v291: primero, los tramos que hay que repintar porque se ha abierto una gruta (la tesela vieja sigue hasta entonces)
-  if (PARED.rehacer && PARED.rehacer.length) { const q = PARED.rehacer.shift(); CARGA.obra = true; hornearYGuardar(q[0], q[1], q[2]); return; }
+  if (PARED.rehacer && PARED.rehacer.length) { const q = PARED.rehacer.shift(); CARGA.obra = true; if (!q.v) { PARED.meta.clear(); for (const r of PARED.rehacer) r.v = true; } hornearYGuardar(q[0], q[1], q[2], q[3] || 0); return; }   // v462: la medida del tramo puede haber cambiado
   // v289: el contorno tallado de una cueva se calcula en su propio fotograma, antes que las teselas que lo pintan
   if (falta) {
     CARGA.obra = true;   // v316
     const yA = falta[1] * PARED.TES - 3, yB = yA + PARED.TES + 6, pend = Fosa.cuevas().find(c => !c._talla && c.lado === falta[0] && c.maxY > yA && c.minY < yB);
     if (pend) { avanzarTalla(pend, 4); return; }
-    hornearYGuardar(falta[0], falta[1], R);
+    hornearYGuardar(falta[0], falta[1], R, falta[2]);
   } else { const c = Fosa.cuevas().find(c => !c._talla && c.maxY > y0 - 150 && c.minY < y1 + 150); if (c) { CARGA.obra = true; avanzarTalla(c, 4); } }
 }
 // v279: la pared lejana (v277) se quitó: a poca profundidad parecía una sombra que se movía.
@@ -12422,7 +12464,39 @@ function silGuardianFosa(sx, sy, E, yTop, yBot) {
   C.drawImage(CACHE_SILG_F, SILG.x0, SILG.y0, SILG.x1 - SILG.x0, SILG.y1 - SILG.y0);
   C.restore();
 }
+// v462: el cuadro de mandos es opaco: lo que hay detrás no se pinta. Se mide solo cuando cambia de tamaño (y se deja un
+// margen de 14 píxeles por debajo de su canto, para el desenfoque del CO₂)
+const HAZ_SPR = new Map();
+// v462: el haz visible (mirando a la derecha, con el vértice en el centro del borde izquierdo). w y h, en metros
+function spriteHaz(alc, vis, ap, rojo, E) {
+  const v = Math.max(0.02, Math.round(vis * 50) / 50), k = alc + '|' + v + '|' + ap + '|' + rojo; let Z = HAZ_SPR.get(k);
+  if (Z && E <= Z.E * 1.35) return Z;
+  if (HAZ_SPR.size > 6) HAZ_SPR.clear();
+  const R = E * 0.6, L = alc * v, w = L, h = 2 * L * Math.sin(Math.min(1.5, ap * 1.02)) + 2, cv = document.createElement('canvas'); cv.width = Math.ceil(w * R); cv.height = Math.ceil(h * R);
+  const c = cv.getContext('2d'), rL = FOCO.mitad / Math.sin(ap), cH = rojo ? '255,70,55' : '255,236,190', a = rojo ? 0.045 : 0.036;   // el sensor de sigilo: luz roja lejana
+  c.setTransform(R, 0, 0, R, 0, h / 2 * R); c.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 6; i++) {   // capas de apertura decreciente: el centro del haz suma más luz que los bordes
+    const apC = ap * (1.02 - i * 0.13), l = L * (1 - i * 0.05), g = c.createRadialGradient(0, 0, 0, 0, 0, l);
+    g.addColorStop(0, `rgba(${cH},${a})`); g.addColorStop(0.35, `rgba(${cH},${a * 0.55})`); g.addColorStop(1, `rgba(${cH},0)`);
+    c.fillStyle = g; c.beginPath(); c.moveTo(Math.cos(apC) * rL, -Math.sin(apC) * rL); c.arc(0, 0, l, -apC, apC); c.lineTo(Math.cos(apC) * rL, Math.sin(apC) * rL); c.closePath(); c.fill();
+  }
+  Z = { cv, w, h, vis: v, E }; HAZ_SPR.set(k, Z); return Z;
+}
+const TAPA = { a: 0, b: 0 };
+function medirTapa() {
+  const h = document.getElementById('hud'); TAPA.a = TAPA.b = 0;
+  if (h.hidden || !document.body.classList.contains('consola')) return;
+  const r = h.getBoundingClientRect(); if (r.left > 1 || r.right < innerWidth - 1 || r.height < 40) return;
+  if (r.top <= 1) TAPA.a = Math.max(0, r.bottom - 14); else if (r.bottom >= innerHeight - 1) TAPA.b = Math.max(0, innerHeight - r.top - 14);
+}
+if (window.ResizeObserver) new ResizeObserver(medirTapa).observe(document.getElementById('hud'));
 function render(dt) {
+  const hu = document.getElementById('hud'), ya = hu.hidden ? 0 : Math.floor(TAPA.a * dpr), yb = hu.hidden ? H : H - Math.floor(TAPA.b * dpr);
+  if (ya <= 0 && yb >= H) { renderMundo(dt); return; }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.save(); ctx.beginPath(); ctx.rect(0, ya, W, yb - ya); ctx.clip();
+  try { renderMundo(dt); } finally { ctx.restore(); }
+}
+function renderMundo(dt) {
   const I = inm, s = I.sub, E = cam.esc * dpr;
   const cy = (area.top + area.bottom) / 2 * dpr;
   let shx = 0, shy = 0;
@@ -12437,7 +12511,11 @@ function render(dt) {
   g.addColorStop(0, colorTabla(BAL.agua.colores, Math.max(0, yTop)));
   g.addColorStop(1, colorTabla(BAL.agua.colores, Math.max(0, yBot)));
   // v346: el Guardián, detrás de todo (las paredes lo tapan); cuando está, su lienzo ya trae el agua
-  if (!dibujarEscenaAbismo(sx, sy, E, s, I, yTop, yBot)) { ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  if (!dibujarEscenaAbismo(sx, sy, E, s, I, yTop, yBot)) {
+    const f = Math.pow(clamp(1 - cam.y / 250, 0, 1), 1.3);   // los rayos: anclados al mundo (se desplazan con la cámara) y se apagan hacia los 250 m
+    if (f > 0.01) pintarRayosSol(ctx, W, H, I.t, sy(0), sx(Fosa.centro(0) + (800 - 467) * 0.13), 140 * E, f, 1, py => colorTabla(BAL.agua.colores, Math.max(0, yTop + (yBot - yTop) * py / H)));   // v462: el agua y los rayos, en una pasada
+    else { ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  }
 
   // Cielo y plataforma de la base si la superficie está en pantalla (v244: el mismo atardecer y la misma base que en
   // el menú, vistos desde el agua; lo fijo va en capas guardadas, ver capaSuperficie)
@@ -12519,10 +12597,6 @@ function render(dt) {
     ctx.fill(susp);
   }
 
-  // Rayos de sol: anclados al mundo (se desplazan con la cámara) y se apagan hacia los 250 m
-  { const f = Math.pow(clamp(1 - cam.y / 250, 0, 1), 1.3);
-    if (f > 0.01) pintarRayosSol(ctx, W, H, I.t, ySup, sx(Fosa.centro(0) + (800 - 467) * 0.13), 140 * E, f); }
-
   dibujarCable(sx, sy, E, yTop, yBot);   // v435: el cabo guía de la expedición
   silGuardianFosa(sx, sy, E, yTop, yBot);   // v433: la silueta del Guardián, al borde de la luz
   prf('agua y superficie');   // v309
@@ -12543,7 +12617,8 @@ function render(dt) {
   }
   prf('paredes');   // v309
   // Cuevas: sombra en la roca alrededor del túnel y, encima, el agua excavada
-  const cuevasVis = Fosa.cuevas().filter(c => c.maxY > yTop - 5 && c.minY < yBot + 5);
+  const xIzqV = cam.x - (W / 2 + Math.abs(shx)) / E - 10, xDerV = cam.x + (W / 2 + Math.abs(shx)) / E + 10;   // v462
+  const cuevasVis = Fosa.cuevas().filter(c => c.maxY > yTop - 5 && c.minY < yBot + 5 && ((c.maxX > xIzqV && c.minX < xDerV) || (c._gruta && c._gruta.abierta && c._gruta.maxX > xIzqV && c._gruta.minX < xDerV)));
   const roca = cuevasVis.length ? zonaRoca(sx, sy, E, yTop, yBot) : null;
   const aguaCueva = new Map();   // camino de cada cueva visible: se calcula una vez y se usa dos veces
   if (roca) {   // las cuevas solo se excavan en la roca, nunca sobre el agua de la fosa
@@ -12561,7 +12636,7 @@ function render(dt) {
       if (Gr && T && !Gr.abierta && Gr.M.y > yTop - 15 && Gr.M.y < yBot + 15) dibujarParedFalsa(Gr);
       const zr = T ? rocaDe(c) : -1, pat = zr >= 0 ? fondoCueva(zr) : null;
       if (pat) {   // v458: el agua y, sobre ella, el relieve del fondo del túnel
-        ctx.save(); ctx.clip(T.camino); const vx = -sx(0) / E, vy = -sy(0) / E, vw = W / E, vh = H / E;
+        const vx = -sx(0) / E, vy = -sy(0) / E, vw = W / E, vh = H / E; ctx.save(); ctx.clip(caminoVisibleT(T, vx, vy, vx + vw, vy + vh));   // v462: solo lo que se ve
         ctx.fillStyle = ga; ctx.fillRect(vx, vy, vw, vh); ctx.globalAlpha = FONDO_CUEVA.alfa[zr]; ctx.fillStyle = pat; ctx.fillRect(vx, vy, vw, vh); ctx.globalAlpha = 1;
         if (c.formaciones && c.formaciones.length && formEnVista(c, yTop, yBot)) { ctx.setTransform(1, 0, 0, 1, 0, 0); dibujarFormaciones(c, sx, sy, E, yTop, yBot, null); }
         ctx.restore(); ctx.fillStyle = ga;
@@ -12687,7 +12762,7 @@ function render(dt) {
   const bengalasVis = I.bengalas.filter(b => b.y > yTop - 40 && b.y < yBot + 40);
   lctx.save();
   prepararMapas(s);
-  const cCerca = cuevaCerca(s.x, s.y, 60);
+  const cCerca = cuevasVis.length || I.enCueva ? cuevaCerca(s.x, s.y, 60) : null;   // v462
   const XE = BAL.expedicion.estrobos, destello = expMontadas().estrobos && (I.t % XE.periodo) < 0.28;   // todas a la vez, como las de Leteo
   const estrobosVisibles = destello && cCerca ? G.balizasColocadas.filter(b => Math.hypot(b.x - s.x, b.y - s.y) < 70 && b.y > yTop - 20 && b.y < yBot + 20) : [];
   // Halo de las luces de posición: crece con el tier de Focos (7 / 8,5 / 10 m) y, dentro de una cueva, gana
@@ -12768,7 +12843,7 @@ function render(dt) {
   }
   capa.restore();
   if (pvs) {
-    capa.globalCompositeOperation = 'destination-in'; capa.imageSmoothingEnabled = true; capa.drawImage(mascaraLuzSuave(pvs), 0, 0, W, H);
+    capa.globalCompositeOperation = 'destination-in'; capa.imageSmoothingEnabled = true; { const q = mascaraLuzSuave(pvs); capa.drawImage(q, MASC_M, MASC_M, q.width - 2 * MASC_M, q.height - 2 * MASC_M, 0, 0, W, H); }
     capa.restore();
     lctx.save(); lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'destination-out'; lctx.imageSmoothingEnabled = true; lctx.drawImage(capa.canvas, 0, 0, luzCv.width, luzCv.height); lctx.restore();
   }
@@ -12890,15 +12965,9 @@ function render(dt) {
     const kHaz = alfa(s.y), L = FL.alcance * E * vis, ang = s.derecha ? 0 : Math.PI;
     if (kHaz > 0.05) {
       ctx.save(); ctx.clip(zonaAgua); if (pvLuz) ctx.clip(pvLuz);
-      for (let i = 0; i < 6; i++) {
-        const apC = apF * (1.02 - i * 0.13), aC = FL.rojo ? 0.045 : 0.036, largo = 1 - i * 0.05;
-        const g = ctx.createRadialGradient(apexX, apexY, 0, apexX, apexY, L * largo);
-        const cH = FL.rojo ? '255,70,55' : '255,236,190';   // el sensor de sigilo: luz roja lejana
-        g.addColorStop(0, `rgba(${cH},${aC * kHaz})`); g.addColorStop(0.35, `rgba(${cH},${aC * 0.55 * kHaz})`); g.addColorStop(1, `rgba(${cH},0)`);
-        const t0 = ang - apC, t1 = ang + apC, rL = FOCO.mitad * E / Math.sin(apF);   // arranca en el borde de la lente
-        ctx.fillStyle = g; ctx.beginPath();
-        ctx.moveTo(apexX + Math.cos(t0) * rL, apexY + Math.sin(t0) * rL); ctx.arc(apexX, apexY, L * largo, t0, t1); ctx.lineTo(apexX + Math.cos(t1) * rL, apexY + Math.sin(t1) * rL); ctx.closePath(); ctx.fill();
-      }
+      { const Z = spriteHaz(FL.alcance, vis, apF, !!FL.rojo, E), q = E * vis / Z.vis;   // v462
+        ctx.globalAlpha = kHaz; ctx.translate(apexX, apexY); if (!s.derecha) ctx.scale(-1, 1); ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(Z.cv, 0, -Z.h / 2 * q, Z.w * q, Z.h * q); }
       ctx.restore();
     }
     destelloFoco(ctx, lampX, lampY, dirF, E, 1, !!FL.rojo);
@@ -23520,7 +23589,7 @@ function abrirGruta(g) {
   tallaGruta(c, g);
   for (const [key, t] of [...PARED.cache]) {   // la textura de la pared: se repintan los tramos que la tocan
     const p = key.split('|'), lado = +p[1], i = +p[2], ya = i * PARED.TES;
-    if (lado === c.lado && ya < g.maxY + 3 && ya + PARED.TES > g.minY - 3) (PARED.rehacer || (PARED.rehacer = [])).push([lado, i, t.R]);   // uno por fotograma; mientras, la vieja
+    if (lado === c.lado && ya < g.maxY + 3 && ya + PARED.TES > g.minY - 3) (PARED.rehacer || (PARED.rehacer = [])).push([lado, i, t.R, t.col]);   // uno por fotograma; mientras, la vieja
   }
   if (I) {
     for (let k = 0; k < 60; k++) { const t = Math.random() * GRUTA.largo; I.burbujas.push({ x: g.M.x + g.ux * t + (Math.random() - 0.5) * 4, y: g.M.y + g.uy * t + (Math.random() - 0.5) * 4, vy: -1 - Math.random() * 3, r: 0.1 + Math.random() * 0.35, vida: 1.5 + Math.random() * 1.5 }); }
@@ -36537,9 +36606,9 @@ function obraParedCarga(hasta) {
     if (i * PARED.TES >= PARED.vF) continue;
     for (const lado of [-1, 1]) {
       if (performance.now() > hasta) return;
-      if (PARED.cache.has(clavePared(lado, i, PARED.vR))) continue;
+      const col = columnasPared(lado, i, PARED.vR, PARED.vxa, PARED.vxb).find(q => !PARED.cache.has(clavePared(lado, i, PARED.vR, q))); if (col === undefined) continue;   // v462
       const yA = i * PARED.TES - 3, yB = yA + PARED.TES + 6, pend = Fosa.cuevas().find(c => !c._talla && c.lado === lado && c.maxY > yA && c.minY < yB);
-      if (pend) avanzarTalla(pend, 4); else hornearYGuardar(lado, i, PARED.vR);
+      if (pend) avanzarTalla(pend, 4); else { hornearYGuardar(lado, i, PARED.vR, col); }
       CARGA.extra = true;
     }
   }
@@ -42218,6 +42287,11 @@ document.getElementById('base').addEventListener('change', e => {
    --------------------------------------------------------------------- */
 function partidaEmpezada() { return G.nInmersion > 0 || (G.registro && G.registro.length > 0) || ORDEN_RAMAS.some(r => G.niveles[r] > (NIVELES_BASE[r] || 0)); }
 function mostrarMenu() {
+  if (modo !== 'menu') {   // v461
+    ocultarTutoBase(); ocultarGestoTuto();
+    if (consejoActivo) consejoActivo.cerrar();
+    limpiarAvisos(); Voz.callar();
+  }
   modo = 'menu';
   document.getElementById('base').hidden = true;
   document.getElementById('capa').hidden = true;
