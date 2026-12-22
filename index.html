@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v464</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v465</span></p>
     </div>
   </div>
 
@@ -5829,7 +5829,7 @@ function actualizarSonar(dt) {
   I.ruidoSonar = Math.max(0, (I.ruidoSonar || 0) - dt);
   if (I.pings) I.pings = I.pings.filter(p => I.t - p.t0 < (p.R || S.alcance) / S.velocidad + (p.dur || S.duracionEco));
   I.sonarT = (I.sonarT || 0) - dt; I.sonarManual = Math.max(0, (I.sonarManual || 0) - dt);
-  if (!sonarUtil()) { I.sonarT = 0; return; }   // al entrar en una cueva, el primer pulso sale enseguida
+  if (!sonarUtil()) return;   // al entrar en una cueva, el primer pulso sale enseguida (v465: si no hubo otro hace menos de un periodo)
   if (I.sonarT > 0 || I.bateria < S.consumo) return;
   I.sonarT = S.periodo; pingSonar();
 }
@@ -11015,7 +11015,7 @@ function terminarInmersion(resultado, causa) {
    8. RENDER — Canvas 2D. Coordenadas del mundo en metros; y crece hacia abajo
    (y = profundidad). La cámara convierte metros a píxeles.
    --------------------------------------------------------------------- */
-const cv = document.getElementById('lienzo'), ctx = cv.getContext('2d');
+const cv = document.getElementById('lienzo'), ctx = cv.getContext('2d', matchMedia('(pointer: coarse)').matches ? { alpha: false } : undefined);   // v465
 const luzCv = document.createElement('canvas'), lctx = luzCv.getContext('2d');
 const RES_LUZ = 0.5;   // fracción de resolución de la capa de oscuridad
 // v293: capa aparte para la luz junto a las cuevas (a la mitad de la de oscuridad) y la máscara de visibilidad suave:
@@ -12039,6 +12039,21 @@ function bordesCuevaP(g, X, Y, R, lado, y0, y1) {
   g.restore();
 }
 // ---------- Hornear una tesela (lado, índice, resolución) ----------
+// v465: el agua de las cuevas, dentro de la tesela de la pared (la tesela de la derecha va en espejo: U = −1)
+function aguaCuevaP(g, x0, pa, y0, R, lado, ua, ub) {
+  const U = lado < 0 ? 1 : -1, y1 = y0 + PARED.TES, xa = Math.min(U * ua, U * ub) - 1, xb = Math.max(U * ua, U * ub) + 1;
+  for (const c of Fosa.cuevas()) {
+    if (c.lado !== lado || c.maxY < y0 - 2 || c.minY > y1 + 2 || c.maxX < xa || c.minX > xb) continue;
+    const zr = rocaDe(c); if (zr < 0) continue;
+    const T = talladoCueva(c), p = new Path2D(); let n = 0;
+    for (const t of T.trozos) if (t.x1 > xa && t.x0 < xb && t.y1 > y0 - 1 && t.y0 < y1 + 1) { p.addPath(t.p); n++; }
+    if (!n) continue;
+    g.save(); g.setTransform(R * U, 0, 0, R, -x0 * R - pa, -y0 * R);
+    const ga = g.createLinearGradient(0, c.minY, 0, c.maxY); ga.addColorStop(0, colorTabla(BAL.agua.colores, c.minY)); ga.addColorStop(1, colorTabla(BAL.agua.colores, c.maxY));
+    g.clip(p); g.fillStyle = ga; g.fillRect(xa, y0 - 1, xb - xa, PARED.TES + 2);
+    g.globalAlpha = FONDO_CUEVA.alfa[zr]; g.fillStyle = fondoCueva(zr); g.fillRect(xa, y0 - 1, xb - xa, PARED.TES + 2); g.restore();
+  }
+}
 function hornearPared(lado, i, R, col = 0) {   // col (v462): columna, contada desde la pared hacia la roca
   PARED.lado = lado;
   const TES = PARED.TES, y0 = i * TES, y1 = y0 + TES;
@@ -12132,6 +12147,7 @@ function hornearPared(lado, i, R, col = 0) {   // col (v462): columna, contada d
     const y = y0 + (py + hF / 2) / R, xb = X(Math.min(paredBaseU(Math.max(0, y)) - PARED.BANDA + 0.5, uCuevaY(y) + 4));   // v279: alrededor de una cueva, más adentro · v443: desde la pared base (la repisa entera, con textura) y fila a fila junto a las cuevas
     if (xb < pb && xb + anchoF > pa) g.drawImage(tira, xb, py, anchoF, hF); if (xb > pa) g.fillRect(pa, py, Math.min(xb, pb) - pa + 0.5, hF);
   }
+  aguaCuevaP(g, x0, pa, y0, R, lado, ua, ub);   // v465
   g.restore();
   PARED.mask = null; PARED.colU = null;
   return { cv, x0: ua, y0, R, col };
@@ -12186,13 +12202,14 @@ function dibujarParedes0(sx, sy, E, y0, y1, fondoR) {
   ctx.save(); ctx.beginPath(); ctx.rect(0, sy(Math.max(0, y0)), W, sy(fondoR) - sy(Math.max(0, y0))); ctx.clip();
   const i0 = Math.max(0, Math.floor(y0 / PARED.TES)), i1 = Math.floor(Math.min(y1, fondoR) / PARED.TES);
   PARED.vi0 = i0; PARED.vi1 = i1; PARED.vR = R; PARED.vF = fondoR;   // v316: lo que se ve, para la carga
-  let falta = null;
+  let falta = null; PARED.completa = true;   // v465
   const xa = cam.x - W / 2 / E, xb = cam.x + W / 2 / E; PARED.vxa = xa - 12; PARED.vxb = xb + 12;   // v462: lo que se ve, y 12 m más a cada lado para lo siguiente
   for (const lado of [-1, 1]) for (let i = i0; i <= i1; i++) for (const col of columnasPared(lado, i, R, PARED.vxa, PARED.vxb).reverse()) {   // de dentro hacia la pared
     const T = teselaPared(lado, i, R, col), a = T ? Math.min(1, (ahora - T.listo) / 250) : 0;
     if (a < 1) { if (col === 0) paredLisa(lado, Math.max(i * PARED.TES, y0 - 1), Math.min((i + 1) * PARED.TES, y1 + 1), sx, sy, E); if (!T && (!falta || (falta[0] === lado && falta[1] === i))) falta = [lado, i, col]; }   // la de la pared, primero
-    if (!T) continue;
+    if (!T) { PARED.completa = false; continue; }
     { const u0 = T.x0, u1 = T.x0 + T.cv.width / R; if (lado < 0 ? u1 < xa - 1 || u0 > xb + 1 : -u0 < xa - 1 || -u1 > xb + 1) continue; }   // v462: fuera de la pantalla, ni se copia
+    if (a < 1) PARED.completa = false;
     const w = T.cv.width * k + (col ? 1 : 0), h = T.cv.height * k, Y = sy(T.y0);   // v462: un píxel bajo la siguiente, sin costura
     if (a < 1) ctx.globalAlpha = a;
     if (lado < 0) ctx.drawImage(T.cv, sx(T.x0), Y, w, h);
@@ -12466,6 +12483,7 @@ function silGuardianFosa(sx, sy, E, yTop, yBot) {
 }
 // v462: el cuadro de mandos es opaco: lo que hay detrás no se pinta. Se mide solo cuando cambia de tamaño (y se deja un
 // margen de 14 píxeles por debajo de su canto, para el desenfoque del CO₂)
+const hazCv = document.createElement('canvas'), hazCtx = hazCv.getContext('2d');   // v465
 const HAZ_SPR = new Map();
 // v462: el haz visible (mirando a la derecha, con el vértice en el centro del borde izquierdo). w y h, en metros
 function spriteHaz(alc, vis, ap, rojo, E) {
@@ -12647,9 +12665,17 @@ function renderMundo(dt) {
   const cuevasVis = Fosa.cuevas().filter(c => c.maxY > yTop - 5 && c.minY < yBot + 5 && ((c.maxX > xIzqV && c.minX < xDerV) || (c._gruta && c._gruta.abierta && c._gruta.maxX > xIzqV && c._gruta.minX < xDerV)));
   const roca = cuevasVis.length ? zonaRoca(sx, sy, E, yTop, yBot) : null;
   const aguaCueva = new Map();   // camino de cada cueva visible: se calcula una vez y se usa dos veces
-  if (roca) {   // las cuevas solo se excavan en la roca, nunca sobre el agua de la fosa
+  // v465: con las teselas listas, el agua del túnel ya está pintada en ellas; en vivo, solo si falta alguna o si se ve una gruta
+  const vivas = !roca ? [] : cuevasVis.filter(c => { if (!PARED.completa || !c._talla || rocaDe(c) < 0) return true; const Gr = grutaCueva(c);
+    return !!Gr && (Gr.abierta ? Gr.maxY > yTop - 5 && Gr.minY < yBot + 5 && Gr.maxX > xIzqV && Gr.minX < xDerV : Gr.M.y > yTop - 15 && Gr.M.y < yBot + 15 && Gr.M.x > xIzqV - 15 && Gr.M.x < xDerV + 15); });
+  if (roca) for (const c of cuevasVis) if (!vivas.includes(c)) {
+    aguaCueva.set(c, caminoCueva(c, sx, sy, E, TALLA.max));   // para la oscuridad de la boca y el haz
+    if (c.formaciones && c.formaciones.length && formEnVista(c, yTop, yBot)) dibujarFormaciones(c, sx, sy, E, yTop, yBot, c._talla);
+    for (const T of talleresSecretos()) if (T.c === c && T.deck > yTop - 30 && T.deck < yBot + 25) dibujarTaller(T, sx, sy, E, I.t);
+  }
+  if (vivas.length) {   // las cuevas solo se excavan en la roca, nunca sobre el agua de la fosa
     ctx.save(); ctx.clip(roca, 'evenodd');
-    for (const c of cuevasVis) {
+    for (const c of vivas) {
       // v289: con el borde tallado (talladoCueva, en metros del mundo: se rellena con una transformación). Mientras no
       // está calculado (un fotograma, al acercarse), el contorno liso y la franja oscura de antes.
       const T = c._talla;
@@ -12774,7 +12800,7 @@ function renderMundo(dt) {
   oscuridadRoca(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot);
   prf('oscuridad: capa');   // v310
   if (roca) {   // dentro de la roca no llega la luz del sol: la oscuridad crece en degradado durante los primeros metros de la boca
-    lctx.save(); lctx.clip(roca, 'evenodd');
+    lctx.save(); { const mg = 45 * E; if (cuevasVis.some(c => { const X = sx(c.entrada.x), Y = sy(c.entrada.y); return X > -mg && X < W + mg && Y > -mg && Y < H + mg; })) lctx.clip(roca, 'evenodd'); }   // v465
     for (const c of cuevasVis) {
       const x0 = sx(c.entrada.x), x1 = sx(c.entrada.x + c.lado * BAL.cuevaBoca), gd = lctx.createLinearGradient(x0, 0, x1, 0);
       gd.addColorStop(0, 'rgba(1,4,8,0)'); gd.addColorStop(1, 'rgba(1,4,8,.82)');
@@ -12799,6 +12825,7 @@ function renderMundo(dt) {
   I.halo = lerp(I.halo || haloBase, haloObj, Math.min(1, dt * 2));   // cambia suave al entrar y salir
   const radioHalo = I.halo;
   let pvLuz = null;   // recorte de la luz junto a las cuevas (también lo usa el haz visible de más abajo)
+  let mascHaz = null;   // v465: la máscara suave de visibilidad de este fotograma, también para el haz visible
   let pvs = null;   // v293: tres recortes (la luz desde su sitio y desplazada ±penumbra y ±penumbra/2 m): bordes de sombra suaves
   if (cCerca) {   // junto a las cuevas: rayos que se paran en la roca (para no ver túneles a través de los muros)
     const M = mapaCueva(cCerca), o = BAL.luces.penumbra ?? 1.2, OFF = [0, -o, o, -o / 2, o / 2]; pvs = OFF.map(() => new Path2D());
@@ -12869,7 +12896,7 @@ function renderMundo(dt) {
   }
   capa.restore();
   if (pvs) {
-    capa.globalCompositeOperation = 'destination-in'; capa.imageSmoothingEnabled = true; { const q = mascaraLuzSuave(pvs); capa.drawImage(q, MASC_M, MASC_M, q.width - 2 * MASC_M, q.height - 2 * MASC_M, 0, 0, W, H); }
+    capa.globalCompositeOperation = 'destination-in'; capa.imageSmoothingEnabled = true; { const q = mascHaz = mascaraLuzSuave(pvs); capa.drawImage(q, MASC_M, MASC_M, q.width - 2 * MASC_M, q.height - 2 * MASC_M, 0, 0, W, H); }
     capa.restore();
     lctx.save(); lctx.setTransform(1, 0, 0, 1, 0, 0); lctx.globalCompositeOperation = 'destination-out'; lctx.imageSmoothingEnabled = true; lctx.drawImage(capa.canvas, 0, 0, luzCv.width, luzCv.height); lctx.restore();
   }
@@ -12993,24 +13020,25 @@ function renderMundo(dt) {
     // Varias capas de apertura decreciente y muy tenues: el centro del haz suma más luz que los bordes, sin cortes.
     const kHaz = alfa(s.y), L = FL.alcance * E * vis, ang = s.derecha ? 0 : Math.PI;
     if (kHaz > 0.05) {
-      ctx.save(); ctx.clip(zonaAgua); if (pvLuz) ctx.clip(pvLuz);
-      { const Z = spriteHaz(FL.alcance, vis, apF, !!FL.rojo, E), q = E * vis / Z.vis;   // v462
-        ctx.globalAlpha = kHaz; ctx.translate(apexX, apexY); if (!s.derecha) ctx.scale(-1, 1); ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(Z.cv, 0, -Z.h / 2 * q, Z.w * q, Z.h * q); }
-      ctx.restore();
+      const r = RES_LUZ / 2, w = Math.ceil(W * r), h = Math.ceil(H * r), z = hazCtx, Z = spriteHaz(FL.alcance, vis, apF, !!FL.rojo, E), q = E * vis / Z.vis;   // v465: a un cuarto de resolución (es un degradado suave)
+      if (hazCv.width !== w || hazCv.height !== h) { hazCv.width = w; hazCv.height = h; }
+      let bx0 = dirF > 0 ? apexX : apexX - Z.w * q, bx1 = dirF > 0 ? apexX + Z.w * q : apexX, by0 = apexY - Z.h / 2 * q, by1 = apexY + Z.h / 2 * q;
+      const Lt = BAL.luces.alcanceTrasero * E * vis; if (traseroOn) { bx0 = Math.min(bx0, traX - Lt); bx1 = Math.max(bx1, traX + Lt); by0 = Math.min(by0, traY - Lt); by1 = Math.max(by1, traY + Lt); }
+      bx0 = Math.max(0, Math.floor(bx0 * r) - 1); by0 = Math.max(0, Math.floor(by0 * r) - 1); bx1 = Math.min(w, Math.ceil(bx1 * r) + 1); by1 = Math.min(h, Math.ceil(by1 * r) + 1);
+      if (bx1 > bx0 && by1 > by0) {
+        z.setTransform(1, 0, 0, 1, 0, 0); z.globalCompositeOperation = 'source-over'; z.clearRect(0, 0, w, h);
+        z.save(); z.setTransform(r, 0, 0, r, 0, 0); z.clip(zonaAgua); z.globalCompositeOperation = 'lighter'; z.imageSmoothingEnabled = true;
+        z.save(); z.translate(apexX, apexY); if (!s.derecha) z.scale(-1, 1); z.drawImage(Z.cv, 0, -Z.h / 2 * q, Z.w * q, Z.h * q); z.restore();
+        if (traseroOn) { const apT = BAL.luces.aperturaTrasero, angT = s.derecha ? Math.PI : 0;   // el foco trasero: más corto y tenue
+          for (let i = 0; i < 3; i++) { const g = z.createRadialGradient(traX, traY, 0, traX, traY, Lt * (1 - i * 0.08)); g.addColorStop(0, 'rgba(255,236,190,.024)'); g.addColorStop(1, 'rgba(255,236,190,0)');
+            z.fillStyle = g; z.beginPath(); z.moveTo(traX, traY); z.arc(traX, traY, Lt, angT - apT * (1 - i * 0.25), angT + apT * (1 - i * 0.25)); z.closePath(); z.fill(); } }
+        z.restore();
+        if (mascHaz) { z.globalCompositeOperation = 'destination-in'; z.imageSmoothingEnabled = true; z.drawImage(mascHaz, MASC_M, MASC_M, mascHaz.width - 2 * MASC_M, mascHaz.height - 2 * MASC_M, 0, 0, w, h); }
+        ctx.globalAlpha = kHaz; ctx.imageSmoothingEnabled = true; ctx.drawImage(hazCv, bx0, by0, bx1 - bx0, by1 - by0, bx0 / r, by0 / r, (bx1 - bx0) / r, (by1 - by0) / r); ctx.globalAlpha = 1;
+      }
     }
     destelloFoco(ctx, lampX, lampY, dirF, E, 1, !!FL.rojo);
-    if (traseroOn) {   // el foco trasero: haz visible más corto y tenue, y su destello
-      if (kHaz > 0.05) {
-        ctx.save(); ctx.clip(zonaAgua); if (pvLuz) ctx.clip(pvLuz);
-        const Lt = BAL.luces.alcanceTrasero * E * vis, apT = BAL.luces.aperturaTrasero, angT = s.derecha ? Math.PI : 0;
-        for (let i = 0; i < 3; i++) {
-          const g = ctx.createRadialGradient(traX, traY, 0, traX, traY, Lt * (1 - i * 0.08)), a = 0.024 * kHaz;
-          g.addColorStop(0, `rgba(255,236,190,${a})`); g.addColorStop(1, 'rgba(255,236,190,0)');
-          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(traX, traY); ctx.arc(traX, traY, Lt, angT - apT * (1 - i * 0.25), angT + apT * (1 - i * 0.25)); ctx.closePath(); ctx.fill();
-        }
-        ctx.restore();
-      }
+    if (traseroOn) {
       destelloFoco(ctx, traX, traY, -dirF, E, 0.6);
     }
   }
@@ -13042,13 +13070,23 @@ function renderMundo(dt) {
       const r = (I.t - p.t0) * S.velocidad, pR = p.R || S.alcance, pD = p.dur || S.duracionEco;
       if (r < pR) { ctx.strokeStyle = `rgba(82,227,212,${0.22 * (1 - r / pR)})`; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); ctx.arc(sx(p.x), sy(p.y), r * E, 0, 6.283); ctx.stroke(); }
       const alfaEco = h => { if (!h) return 0; const age = I.t - p.t0 - h.d / S.velocidad; return age < 0 ? 0 : Math.max(0, 1 - age / pD); };
-      ctx.lineWidth = Math.max(1.5, 0.22 * E); ctx.lineCap = 'round';
+      // v465: los tramos se juntan por intensidad (12 niveles) y se trazan de una vez; los puntos de unión, también
+      const lw = Math.max(1.5, 0.22 * E), NV = 12, tr = [], un = [], pu = [], m = 20, dm = p.R > 40 ? 5 : 3.5, ladoU = lw * 0.86;
+      let ux = NaN, uy = NaN, un1 = -1;
       for (let k = 0; k < p.hits.length; k++) {
         const h = p.hits[k], a = alfaEco(h); if (a <= 0) continue;
-        const h2 = p.hits[(k + 1) % p.hits.length], a2 = alfaEco(h2);
-        if (h2 && a2 > 0 && Math.hypot(h2.x - h.x, h2.y - h.y) < (p.R > 40 ? 5 : 3.5)) {   // tramo de contorno entre dos ecos vecinos
-          ctx.strokeStyle = `rgba(82,227,212,${0.7 * Math.min(a, a2)})`; ctx.beginPath(); ctx.moveTo(sx(h.x), sy(h.y)); ctx.lineTo(sx(h2.x), sy(h2.y)); ctx.stroke();
-        } else { ctx.fillStyle = `rgba(82,227,212,${0.8 * a})`; ctx.fillRect(sx(h.x) - 0.2 * E, sy(h.y) - 0.2 * E, 0.4 * E, 0.4 * E); }
+        const X = sx(h.x), Yh = sy(h.y), h2 = p.hits[(k + 1) % p.hits.length], a2 = alfaEco(h2);
+        if (h2 && a2 > 0 && Math.hypot(h2.x - h.x, h2.y - h.y) < dm) {   // tramo de contorno entre dos ecos vecinos
+          const X2 = sx(h2.x), Y2 = sy(h2.y); if (Math.max(X, X2) < -m || Math.min(X, X2) > W + m || Math.max(Yh, Y2) < -m || Math.min(Yh, Y2) > H + m) continue;
+          const n = Math.max(1, Math.round(Math.min(a, a2) * NV)), t = tr[n] || (tr[n] = new Path2D()), u = un[n] || (un[n] = new Path2D());
+          if (ux !== X || uy !== Yh || un1 !== n) t.moveTo(X, Yh); t.lineTo(X2, Y2); ux = X2; uy = Y2; un1 = n;
+          u.rect(X - ladoU / 2, Yh - ladoU / 2, ladoU, ladoU);
+        } else if (X > -m && X < W + m && Yh > -m && Yh < H + m) { const n = Math.max(1, Math.round(a * NV)); (pu[n] || (pu[n] = new Path2D())).rect(X - 0.2 * E, Yh - 0.2 * E, 0.4 * E, 0.4 * E); }
+      }
+      ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let n = 1; n <= NV; n++) {
+        if (tr[n]) { ctx.strokeStyle = ctx.fillStyle = `rgba(82,227,212,${(0.7 * n / NV).toFixed(3)})`; ctx.stroke(tr[n]); ctx.fill(un[n]); }
+        if (pu[n]) { ctx.fillStyle = `rgba(82,227,212,${(0.8 * n / NV).toFixed(3)})`; ctx.fill(pu[n]); }
       }
       for (const q of p.huecos || []) {   // v291: eco hueco de una pared falsa
         const age = I.t - p.t0 - q.d / S.velocidad; if (age < 0 || age > pD) continue;
@@ -24054,6 +24092,9 @@ function spriteFormacion(c, f, E) {
   pintarFormacionZona(zf, g, f.w, f.l, gruesa, r, base, true);
   if (!f._spr) { FORMA.hechas.push(f); if (FORMA.hechas.length > FORMA.guardar) FORMA.hechas.shift()._spr = null; }   // v456
   f._spr = { cv, ax: -x0 * Er, ay: (gruesa ? y1 : -y0) * Er }; f._sprEr = Er;
+  const T = zf >= 0 && c._talla;   // v465
+  if (T && T.trozos) { const S = f._spr, rx = ex + 1, ry = Math.max(Math.abs(y0), y1) + 1, p = new Path2D(); for (const t of T.trozos) if (t.x1 > f.x - rx && t.x0 < f.x + rx && t.y1 > f.y - ry && t.y0 < f.y + ry) p.addPath(t.p);
+    g.setTransform(Er, 0, 0, Er, S.ax - f.x * Er, S.ay - f.y * Er); g.globalCompositeOperation = 'destination-in'; g.fillStyle = '#000'; g.fill(p); S.cortada = true; }
   return f._spr;
 }
 // ¿Está bien agarrada? La formación tiene una raíz de RAIZ_FORM metros que se mete en la roca, y al pintarla se recorta
@@ -24081,16 +24122,20 @@ function formEnVista(c, yTop, yBot) { const b = c.formY; return b ? b[1] > yTop 
 function dibujarFormaciones(c, sx, sy, E, yTop, yBot, agua) {
   if (!c.formaciones || !c.formaciones.length || !formEnVista(c, yTop, yBot)) return;
   FORMA.quedan = FORMA.porFotograma;
-  ctx.save(); if (agua) ctx.clip(agua);   // la raíz se corta justo en el contorno de la cueva: nada flota, nada pisa la roca
+  // v465: agua = la talla de la cueva, si aún no hay recorte puesto. Solo se recorta en vivo lo que no tenga ya la raíz cortada
+  ctx.save(); const listas = [], sueltas = [];
   let simples = null;
   for (const f of c.formaciones) {
     if (c.formY && (f.y + f.l + 2 < yTop || f.y - f.l - 2 > yBot)) continue;   // v456: las de otra sala, fuera de la vista
     if (!formacionVisible(c, f)) continue;
     const X = sx(f.x), Y = sy(f.y); if (X < -f.w * 3 * E || X > W + f.w * 3 * E) continue;
     const S = spriteFormacion(c, f, E);
-    if (S) { const k = E / f._sprEr; ctx.drawImage(S.cv, X - S.ax * k, Y - S.ay * k, S.cv.width * k, S.cv.height * k); }
+    if (S) { const k = E / f._sprEr, q = [S.cv, X - S.ax * k, Y - S.ay * k, S.cv.width * k, S.cv.height * k]; if (agua && !S.cortada) sueltas.push(q); else listas.push(q); }
     else { const yr = Y - f.dir * RAIZ_FORM * E; (simples = simples || new Path2D()); simples.moveTo(X - f.w * 1.6 * E, yr); simples.lineTo(X - f.w * E, Y); simples.lineTo(X, Y + f.dir * f.l * E); simples.lineTo(X + f.w * E, Y); simples.lineTo(X + f.w * 1.6 * E, yr); simples.closePath(); }
   }
+  for (const q of listas) ctx.drawImage(...q);
+  if (agua && (simples || sueltas.length)) { const vx = -sx(0) / E, vy = -sy(0) / E; ctx.setTransform(E, 0, 0, E, sx(0), sy(0)); ctx.clip(caminoVisibleT(agua, vx, vy, vx + W / E, vy + H / E)); ctx.setTransform(1, 0, 0, 1, 0, 0); }
+  for (const q of sueltas) ctx.drawImage(...q);
   if (simples) { ctx.fillStyle = colorTabla(BAL.agua.coloresRoca, c.camara.cy); ctx.fill(simples); }   // esperando su turno
   ctx.restore();
 }
