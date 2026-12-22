@@ -2604,7 +2604,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v462</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v463</span></p>
     </div>
   </div>
 
@@ -12490,11 +12490,35 @@ function medirTapa() {
   if (r.top <= 1) TAPA.a = Math.max(0, r.bottom - 14); else if (r.bottom >= innerHeight - 1) TAPA.b = Math.max(0, innerHeight - r.top - 14);
 }
 if (window.ResizeObserver) new ResizeObserver(medirTapa).observe(document.getElementById('hud'));
+// v463: la parte de la pantalla (en píxeles) donde puede verse algo del mundo: la que está cerca del agua abierta y la que
+// alcanzan las luces del submarino. null = toda. Si hay otra luz cerca (estaciones, fumarolas, bengalas, balizas…), toda.
+const RECORTE = { on: false, trazos: 0, ajenas: 1 };
+{ const P = CanvasRenderingContext2D.prototype; for (const n of ['fill', 'fillRect', 'drawImage']) { const f = P[n]; lctx[n] = function (...a) { RECORTE.trazos++; return f.apply(this, a); }; } }   // cuenta lo que se pinta en la capa de luz
+let recortePosible = () => true;
+function cajaVisible(I, s, E, sx, sy, yTop, yBot, yMedio) {
+  if (yTop < 2 || yBot > fondoReal() - 20 || RECORTE.ajenas > 0 || !recortePosible()) return null;
+  for (const b of I.bengalas) if (b.y > yTop - 45 && b.y < yBot + 45) return null;
+  if (expMontadas().estrobos && G.balizasColocadas.some(b => Math.hypot(b.x - s.x, b.y - s.y) < 75)) return null;
+  const R = ROCA_OSCURA, k = hondura(yMedio), d = lerp(R.desde, R.desdeHondo, k) + lerp(R.hasta - R.desde, R.anchoHondo, k) + 4;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const mas = (a, b, c, e) => { if (a < x0) x0 = a; if (b > x1) x1 = b; if (c < y0) y0 = c; if (e > y1) y1 = e; };
+  // lo que queda a menos de d metros del agua abierta
+  for (let y = yTop; y <= yBot + 2; y += 2) { const a = Math.max(0, sx(Fosa.izqBase(y) - d)), b = Math.min(W, sx(Fosa.derBase(y) + d)); if (b > a) mas(a, b, sy(y - 3), sy(y + 3)); }
+  // las luces del submarino
+  const px = sx(s.x), py = sy(s.y), F = focosDe(I), h = (Math.max(I.halo || 0, BAL.luces.haloMax || 11) + 2) * E; mas(px - h, px + h, py - h, py + h);
+  if (I.luces && I.fallo.luces <= 0) {
+    const cono = (dir, L, ap) => { const v = (L * Math.sin(Math.min(1.5, ap * 1.15)) + 3) * E; mas(dir > 0 ? px : px - (L + 6) * E, dir > 0 ? px + (L + 6) * E : px, py - v, py + v); }, dir = s.derecha ? 1 : -1;
+    cono(dir, F.alcance * 1.1, F.apertura); if (F.trasero) cono(-dir, BAL.luces.alcanceTrasero * 1.1, BAL.luces.aperturaTrasero);
+    if (I.ventral) { const L = (BAL.luces.alcanceVentral || 30) + 4, v = L * Math.sin(BAL.luces.aperturaVentral || 0.38) + 5; mas(px - v * E, px + v * E, py, py + L * E); }
+  }
+  x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1));
+  return (x1 - x0) * (y1 - y0) < W * H * 0.8 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
 function render(dt) {
   const hu = document.getElementById('hud'), ya = hu.hidden ? 0 : Math.floor(TAPA.a * dpr), yb = hu.hidden ? H : H - Math.floor(TAPA.b * dpr);
-  if (ya <= 0 && yb >= H) { renderMundo(dt); return; }
-  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.save(); ctx.beginPath(); ctx.rect(0, ya, W, yb - ya); ctx.clip();
-  try { renderMundo(dt); } finally { ctx.restore(); }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.save();
+  if (ya > 0 || yb < H) { ctx.beginPath(); ctx.rect(0, ya, W, yb - ya); ctx.clip(); }
+  try { renderMundo(dt); } finally { if (RECORTE.on) { RECORTE.on = false; ctx.restore(); } ctx.restore(); }
 }
 function renderMundo(dt) {
   const I = inm, s = I.sub, E = cam.esc * dpr;
@@ -12506,6 +12530,8 @@ function renderMundo(dt) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
 
+  const caja = cajaVisible(I, s, E, sx, sy, yTop, yBot, (H / 2 - cy - shy) / E + cam.y);   // v463
+  if (caja) { ctx.fillStyle = 'rgb(1,4,8)'; ctx.fillRect(0, 0, W, H); ctx.save(); RECORTE.on = true; ctx.beginPath(); ctx.rect(caja.x, caja.y, caja.w, caja.h); ctx.clip(); }
   // Agua: degradado según la profundidad de lo que se ve (color que se pierde al bajar, idea 19.2-1)
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, colorTabla(BAL.agua.colores, Math.max(0, yTop)));
@@ -12851,12 +12877,15 @@ function renderMundo(dt) {
   prf('luz: focos');   // v310
   // Estaciones levantadas: sus focos fijos alumbran la cornisa. Van fuera del recorte de visibilidad del submarino
   // (si no, junto a una cueva solo se verían dentro de tu propio haz), pero sí dentro de la zona iluminable.
+  const trazos0 = RECORTE.trazos;   // v463
   lctx.save(); lctx.clip(zonaLuz); luzEstaciones(lctx, sx, sy, E, yTop, yBot, I.t); luzFumarolas(lctx, sx, sy, E, yTop, yBot, I.t); luzPdi(lctx, sx, sy, E, yTop, yBot, I.t); luzRescates(lctx, sx, sy, E, yTop, yBot, I.t); luzEscenaAbismo(lctx); luzSOS(lctx, sx, sy, E, yTop, yBot, I.t); luzRed(lctx, sx, sy, E, yTop, yBot, I.t); luzCabo(lctx, sx, sy, E, I.t); luzTalleres(lctx, sx, sy, E, yTop, yBot, I.t); if (I.jefe && I.jefe.J.tipo === 'kraken') luzKraken(lctx, I.jefe, sx, sy, E); lctx.restore();
+  RECORTE.ajenas = RECORTE.trazos - trazos0;   // v463: ¿hay otras luces a la vista? (vale para el fotograma siguiente)
   { const kC = hondura(cam.y);   // v164: la luz sobre la pared se apaga en degradado hacia dentro de la roca
     if (kC > 0) { lctx.save(); lctx.clip(zonaRoca(sx, sy, E, yTop, yBot), 'evenodd'); lctx.globalCompositeOperation = 'source-over';
       sombraCaraPared(lctx, sx, sy, E, Y => (Y - cy - shy) / E + cam.y, yBot, kC, cuevasVis); sombraFondo(lctx, sx, sy, E); lctx.restore(); } }
   prf('luz: estaciones y pared');   // v310
   ctx.imageSmoothingEnabled = true; ctx.drawImage(luzCv, 0, 0, W, H);
+  if (caja) { RECORTE.on = false; ctx.restore(); }   // v463: lo que viene después (brillos, sonar, etiquetas) va por encima de la oscuridad
   prf('oscuridad: componer');   // v310
   if (luzOn && FL.rojo) {   // sensor de sigilo: lo que alumbra su haz se ve en rojo (el agua se come el resto del color)
     const L = FL.alcance * E * vis * 1.08, ang = s.derecha ? 0 : Math.PI, rL = FOCO.mitad * E / Math.sin(apF);
@@ -20352,7 +20381,7 @@ function perfilCueva(zi, enrevesada) {
   return { ...T, lc, enrevesada: !!enrevesada, pRamaX: T.pRamaX * (enrevesada ? 1.3 : 1), masRamas: T.masRamas + (enrevesada ? 4 : 0) };
 }
 // Oscuridad de la roca: empieza a 'desde' m de la pared y llega a 'max' a 'hasta' m
-const ROCA_OSCURA = { desde: 5, hasta: 38, max: 0.95 };
+const ROCA_OSCURA = { desde: 5, hasta: 38, max: 1 };   // v463: 0,95 → 1, negro total donde no llega la luz (el trazado de las cuevas solo se descubre con luz o con el sonar)
 // Tiras de degradado precalculadas (una por pared) que se estiran para pintar la oscuridad de la roca:
 // dibujar una imagen es mucho más barato que crear un degradado nuevo por tira
 // v164: en lo hondo, lejos de las luces, la cara de la pared era una lámina clara y uniforme de 5 m que parecía cristal.
