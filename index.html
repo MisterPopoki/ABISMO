@@ -2671,7 +2671,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v520</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v521</span></p>
     </div>
   </div>
 
@@ -9044,17 +9044,20 @@ function dibujarAbismo(j, sx, sy, E, yTop, yBot) {
   ctx.restore();
 }
 // v518: la forma exacta del submarino (con torreta, hélice y herramientas), para quitársela a lo que brilla pero está detrás.
-// Se pinta una vez y se guarda; solo se rehace si cambia el tamaño, el lado o lo que lleva montado
-const MASCARA_SUB = { k: '' };
+// v521 · RENDIMIENTO: se hacía en pleno roce, leyendo sus píxeles (getImageData), y otra vez cada vez que girabas. Leer de la
+// gráfica obliga al móvil a esperar a que termine todo lo pendiente (en el del autor, tirones de 42 a 75 ms). Ahora se pinta una
+// sola vez, mirando a la derecha (para la izquierda, se voltea), antes de llegar (precalentarPecios) y sin leer nada: los halos
+// se quitan multiplicando la opacidad por sí misma (lo macizo se queda en 1; lo tenue, en casi 0).
+const MASCARA_SUB = { k: '' }, RES_MASCARA = 1.5;
+const claveMascara = I => [cam.base.toFixed(2), I.eq.chasis, I.eq.motorId, (I.eq.frontales || []).join('+')].join('|');
 function mascaraSub(I, E) {
-  const s = I.sub, M = MASCARA_SUB, k = [E.toFixed(2), !!s.derecha, I.eq.chasis, I.eq.motorId, (I.eq.frontales || []).join('+')].join('|');   // v520: las dos, con el Polivalente
-  if (M.k === k) return M;
-  const w = Math.ceil(19 * E), h = Math.ceil(11 * E), mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-  const c = mk(), x = c.getContext('2d', { willReadFrequently: true });
-  try { dibujarSub(w / 2, h / 2, E, { derecha: s.derecha, helice: 0 }, { ...I, luces: false, ventral: false }, x); } catch (e) { }
-  const im = x.getImageData(0, 0, w, h), D = im.data; for (let q = 3; q < D.length; q += 4) D[q] = Math.max(0, Math.min(255, (D[q] - 110) * 2.2));   // lo macizo, entero; los halos de las luces, fuera
-  x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(im, 0, 0);
-  const z = mk(); return Object.assign(M, { k, w, h, sub: c, zona: z, g: z.getContext('2d') });
+  const M = MASCARA_SUB, k = claveMascara(I); if (M.k === k) return M;
+  const w = Math.ceil(19 * E), h = Math.ceil(11 * E), q = RES_MASCARA, mk = () => { const c = document.createElement('canvas'); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); return c; };
+  const c = mk(), x = c.getContext('2d'); x.scale(q, q);
+  try { dibujarSub(w / 2, h / 2, E, { derecha: true, helice: 0 }, { ...I, luces: false, ventral: false }, x); } catch (e) { }
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in';
+  for (let n = 0; n < 2; n++) { const t = mk(); t.getContext('2d').drawImage(c, 0, 0); x.drawImage(t, 0, 0); }   // opacidad elevada a la cuarta
+  const z = mk(); return Object.assign(M, { k, E, w, h, sub: c, zona: z, g: z.getContext('2d') });
 }
 // Capa aditiva: pasadas de fondo (recortadas al agua), cristal de las paredes, la franja de la carga y el cuerpo
 function brillosAbismo(sx, sy, E, yTop, yBot, t) {
@@ -9066,13 +9069,13 @@ function brillosAbismo(sx, sy, E, yTop, yBot, t) {
     const ev = { x: sx(I.sub.x), y: sy(I.sub.y), r: 6 * E }, cuerpoDe = P => P.cuerpo || (P.roce && I.roceCuerpo && I.roceCuerpo.C.listo ? I.roceCuerpo.C : null);   // v351: el roce, con su tramo de cuerpo nuevo (si ya está pintado)
     const ver = I.pasadas.filter(P => !P.presencia || P.alfa > 0.14), nuevas = ver.filter(cuerpoDe), M = nuevas.length ? mascaraSub(I, E) : null;
     if (M) {   // v518: pasa por detrás del submarino. Alrededor de él se pinta en un lienzo pequeño, se le quita su forma y se pega
-      const x0 = Math.round(sx(I.sub.x) - M.w / 2), y0 = Math.round(sy(I.sub.y) - M.h / 2), g = M.g, X = ctx;
+      const x0 = Math.round(sx(I.sub.x) - M.w / 2), y0 = Math.round(sy(I.sub.y) - M.h / 2), g = M.g;
       ctx.save(); const F = new Path2D(); F.rect(-20, -20, W + 40, H + 40); F.rect(x0, y0, M.w, M.h); ctx.clip(F, 'evenodd');
       for (const P of nuevas) brillosPasadaNueva(P, cuerpoDe(P), sx, sy, E, flash); ctx.restore();
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, M.w, M.h); g.setTransform(1, 0, 0, 1, -x0, -y0);
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, M.zona.width, M.zona.height); g.setTransform(RES_MASCARA, 0, 0, RES_MASCARA, -x0 * RES_MASCARA, -y0 * RES_MASCARA);
       for (const P of nuevas) brillosPasadaNueva(P, cuerpoDe(P), sx, sy, E, flash, g);
-      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.drawImage(M.sub, 0, 0);
-      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.drawImage(M.zona, x0, y0); ctx.restore();
+      { const e = E / M.E; g.setTransform(RES_MASCARA * (I.sub.derecha ? e : -e), 0, 0, RES_MASCARA * e, M.zona.width / 2, M.zona.height / 2); } g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.drawImage(M.sub, -M.w / 2, -M.h / 2, M.zona.width / RES_MASCARA, M.zona.height / RES_MASCARA);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1; ctx.drawImage(M.zona, x0, y0, M.zona.width / RES_MASCARA, M.zona.height / RES_MASCARA); ctx.restore();
     }
     for (const P of ver) if (!cuerpoDe(P)) brillosCuerpo(P, sx, sy, E, t, flash, true, ev);
     ctx.restore();
@@ -11048,7 +11051,10 @@ function dibujarObjPersefone(sx, sy, E, yTop, yBot) {
 // v351: su tramo de cuerpo (de lejos, parallax 0,55): se pinta por pasos durante el aviso, sin tirones
 function hornearCuerpoRoce(I, donde = 'roceCuerpo', sem = 9150, L = 260, alto = 32) {   // v503: también el tramo que pasa de lejos
   if (!I[donde]) { const C = ARTE_ABISMO.crearCuerpo(sem, L, alto); C.L = L; C.H = alto; I[donde] = { C, it: ARTE_ABISMO.hornearEstructura(C, cam.esc * dpr * 0.55) }; }
-  const Hc = I[donde]; if (Hc.C.listo) return;
+  const Hc = I[donde]; if (Hc.C.listo) {
+    if (donde === 'roceCuerpo' && (Hc.estreno | 0) < 2) { lienzoEscAbismo().getContext('2d').drawImage(Hc.estreno ? Hc.C.luz : Hc.C.piel, 0, 0, 1, 1); Hc.estreno = (Hc.estreno | 0) + 1; }   // v521: la primera vez que se usa una imagen cuesta: una por fotograma y antes de que pase
+    return;
+  }
   const t0 = performance.now(); if (t0 < (Hc.horno || 0)) return;
   let fin = false; do fin = Hc.it.next().done; while (!fin && performance.now() - t0 < 2.2);
   if (fin) { soloDondeHayLuz(Hc.C); fundirPuntasCuerpo(Hc.C);
@@ -31149,6 +31155,7 @@ function precalentarPecios(yTop, yBot, E) {
   if (yBot > 550 && yTop < 1050 && !jefeSuperado('calamar') && adelantarCalamar(E)) return;   // v514: el calamar, un paso por fotograma, 250 m antes de su franja
   if (yBot > 3300 && yTop < 3950 && !jefeSuperado('dormilon') && adelantarDormilon(E)) return;   // v511: el dormilón, un paso por fotograma, 300 m antes de su franja
   if (yBot > 5050 && yTop < 5950 && !jefeSuperado('kraken') && adelantarKraken(E)) return;   // v512: el Kraken, igual, 300 m antes
+  if (yBot > 8500 && MASCARA_SUB.k !== claveMascara(inm)) { mascaraSub(inm, E); return; }   // v521: la forma del submarino, antes del roce y del Guardián
   if (yBot > 4500 && yTop < RASTRO.hasta && adelantarRastro()) return;   // v501: el rastro de Orfeo, una marca por fotograma y mucho antes de llegar
   if (yBot > 5000 && yTop < RASTRO.hasta && Fosa._kaoSem !== G.semilla) { moduloKaori(); return; }   // v504
   { const Q = inm.kaori, v = Q && Q.sube && Q.y !== undefined, K = (v || rastroCerca(yTop - 160, yBot + 160)) && moduloKaori(), a = v ? Q.y : K && K.y, b = v ? Q.y : K && K.my; if (K && a > yTop - 150 && b - 8 < yBot + 150 && adelantarKaori(E)) return; }
