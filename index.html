@@ -2671,7 +2671,7 @@ body.tactil .hud-botones #h-pausa.btc{padding:4px 9px}
         <button class="menu-bt" type="button" data-menu="completo" hidden>Juego completo</button>
       </nav>
       </div>
-      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v521</span></p>
+      <p class="menu-pie"><span>Partida única · se guarda en este dispositivo</span> · <span class="menu-ver">v522</span></p>
     </div>
   </div>
 
@@ -7889,7 +7889,8 @@ const ARTE_ABISMO = (() => {
   // Un jirón: una lengua de piel fina que sale del canto, se curva con la corriente y se deshace
   function jiron(c, p, r, lado, l, rr) {
     const sg = rr() < 0.75 ? 1 : -1, P = (d, t) => [p.x + p.nx * lado * (r * 0.97 + d) + p.tx * t * sg, p.y + p.ny * lado * (r * 0.97 + d) + p.ty * t * sg];
-    for (let q = 0, m = 4 + (rr() * 4 | 0); q < m; q++) { const L = l * (0.5 + rr() * 0.6), t0 = (q - m / 2 + rr()) * l * 0.1, w = L * (0.01 + rr() * rr() * 0.034), a = P(-w, t0 - w * 2), b = P(-w, t0 + w * 2), z = P(L * (0.2 + rr() * 0.3), t0 + L * (0.75 + rr() * 0.4)), m1 = P(L * (0.3 + rr() * 0.12), t0 + L * 0.16), al = 0.1 + rr() * 0.2, g = c.createLinearGradient(a[0], a[1], z[0], z[1]);
+    for (let q = 0, m = 4 + (rr() * 4 | 0); q < m; q++) { const L = l * (0.5 + rr() * 0.6), t0 = (q - m / 2 + rr()) * l * 0.1, w = L * (0.01 + rr() * rr() * 0.034), a = P(-w, t0 - w * 2), b = P(-w, t0 + w * 2), z = P(L * (0.2 + rr() * 0.3), t0 + L * (0.75 + rr() * 0.4)), m1 = P(L * (0.3 + rr() * 0.12), t0 + L * 0.16), al = 0.1 + rr() * 0.2, g = c.createLinearGradient(b[0], b[1], z[0], z[1]);   // v522: desde el lado de dentro de la base: nace apagado entero
+     
       g.addColorStop(0, 'rgba(92,214,176,0)'); g.addColorStop(0.22, `rgba(92,214,176,${al})`); g.addColorStop(1, 'rgba(70,200,160,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(a[0], a[1]); c.quadraticCurveTo(m1[0], m1[1], z[0], z[1]); c.quadraticCurveTo(m1[0] + (b[0] - a[0]) * 0.55, m1[1] + (b[1] - a[1]) * 0.55, b[0], b[1]); c.closePath(); c.fill(); }
   }
   function spriteEn(c, img, x, y, d, a) { c.globalAlpha = a; c.drawImage(img, x - d / 2, y - d / 2, d, d); c.globalAlpha = 1; }
@@ -7956,7 +7957,7 @@ const ARTE_ABISMO = (() => {
     for (const V of T.venas || []) for (const q of V.pts) q.f = q.e * fundeEn(T, q.s);
   }
   // v516: el halo espectral: la silueta, muy difuminada (reduciendo y ampliando), menos la propia silueta: queda por fuera
-  function* halarSilueta(cp, cl, borde) {   // borde: los píxeles libres alrededor de la pieza (el halo no puede llegar a tocar el lienzo)
+  function* halarSilueta(cp, cl, borde, suave4) {   // borde: los píxeles libres alrededor de la pieza (el halo no puede llegar a tocar el lienzo)
     let km = 32; while (km > 8 && km * 1.7 > borde) km /= 2;
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(2, Math.ceil(w)); c.height = Math.max(2, Math.ceil(h)); return c; }, W1 = cp.width, H1 = cp.height;
     const bajar = (de, w, h) => { const c = mk(w, h), x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.drawImage(de, 0, 0, c.width, c.height); return c; };
@@ -7965,7 +7966,7 @@ const ARTE_ABISMO = (() => {
     let p = cp, k = 1; const a = mk(W1 / 4, H1 / 4); yield* franjas(a, cp, 1); p = a; for (k = 8; k <= km; k *= 2) p = bajar(p, W1 / k, H1 / k);   // de la mitad en mitad, y vuelta: sale redondo, sin cuadros
     { const x = p.getContext('2d'); x.globalCompositeOperation = 'source-in'; x.fillStyle = 'rgb(66,206,160)'; x.fillRect(0, 0, p.width, p.height); }
     for (k = km / 2; k >= 4; k /= 2) p = bajar(p, W1 / k, H1 / k);
-    { const y = p.getContext('2d'); y.globalCompositeOperation = 'destination-out'; y.globalAlpha = 0.82; y.drawImage(a, 0, 0, p.width, p.height); }
+    { const y = p.getContext('2d'); y.globalCompositeOperation = 'destination-out'; y.globalAlpha = 0.82; y.drawImage(suave4 ? bajar(bajar(bajar(a, W1 / 8, H1 / 8), W1 / 16, H1 / 16), W1 / 8, H1 / 8) : a, 0, 0, p.width, p.height); }   // v522: en los cuerpos que pasan, con el borde difuminado
     yield; yield* franjas(cl, p, 0.5);
   }
   function* hornearPasos(E, ppmPiel, ppmLuz, tono) {
@@ -7981,7 +7982,7 @@ const ARTE_ABISMO = (() => {
     if (E.pasosPiel) yield* E.pasosPiel(xp, xl, tono, ppmPiel, ppmLuz);
     for (const T of E.tubos) { pintarLuz(xl, T, rng(T.sem + 9)); yield; }
     for (const T of E.tubos) if (T.fundeIni || T.fundeFin) { fundirPuntasTubo(xl, T); yield; }   // v352 (v354: un lienzo por paso)
-    yield* halarSilueta(cp, cl, margen * ppmPiel); yield;
+    yield* halarSilueta(cp, cl, margen * ppmPiel, E.cuerpo && E.q > 0.5); yield;
     E.piel = cp; E.luz = cl;
     // las venas, en coordenadas de capa, para los destellos que las recorren
     E.venas = E.tubos.flatMap(T => (T.venas || []).filter(V => V.pts.length > 8));
@@ -8177,7 +8178,7 @@ function prepararEscenaAbismo(k) {
   // v350: los tramos de cuerpo de primer plano (carga en fase 1 y 2, y el posado), después de la escena
   const J = BAL.jefes.abismo; X.cuerpos = {};
   for (const [L, H] of [[J.largoCuerpo, J.franjaCarga * (J.escalaCuerpo || 1)], [J.largoCuerpo, J.franjaFase2 * (J.escalaCuerpo || 1)], [150, 10]]) {
-    const C = ARTE_ABISMO.crearCuerpo(5150 + Object.keys(X.cuerpos).length * 17, L, H); C.L = L; C.H = H; X.cuerpos[claveCuerpo(L, H)] = C; X.cola.push(C);
+    const C = ARTE_ABISMO.crearCuerpo(5150 + Object.keys(X.cuerpos).length * 17, L, H); C.L = L; C.H = H; C.q = C.ql = 0.65; X.cuerpos[claveCuerpo(L, H)] = C; X.cola.push(C);
   }
 }
 // Se pinta por pasos (un tubo cada vez): como mucho un paso por fotograma (esto se llama en cada paso de la física, y
@@ -9048,11 +9049,11 @@ function dibujarAbismo(j, sx, sy, E, yTop, yBot) {
 // gráfica obliga al móvil a esperar a que termine todo lo pendiente (en el del autor, tirones de 42 a 75 ms). Ahora se pinta una
 // sola vez, mirando a la derecha (para la izquierda, se voltea), antes de llegar (precalentarPecios) y sin leer nada: los halos
 // se quitan multiplicando la opacidad por sí misma (lo macizo se queda en 1; lo tenue, en casi 0).
-const MASCARA_SUB = { k: '' }, RES_MASCARA = 1.5;
+const MASCARA_SUB = { k: '' }, RES_MASCARA = 1;   // v522: 1 = píxel a píxel (E ya va en píxeles del lienzo): sin reescalar, el recuadro encaja exacto
 const claveMascara = I => [cam.base.toFixed(2), I.eq.chasis, I.eq.motorId, (I.eq.frontales || []).join('+')].join('|');
 function mascaraSub(I, E) {
   const M = MASCARA_SUB, k = claveMascara(I); if (M.k === k) return M;
-  const w = Math.ceil(19 * E), h = Math.ceil(11 * E), q = RES_MASCARA, mk = () => { const c = document.createElement('canvas'); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); return c; };
+  const w = 2 * Math.ceil(9.5 * E), h = 2 * Math.ceil(5.5 * E), q = RES_MASCARA, mk = () => { const c = document.createElement('canvas'); c.width = Math.ceil(w * q); c.height = Math.ceil(h * q); return c; };
   const c = mk(), x = c.getContext('2d'); x.scale(q, q);
   try { dibujarSub(w / 2, h / 2, E, { derecha: true, helice: 0 }, { ...I, luces: false, ventral: false }, x); } catch (e) { }
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'destination-in';
@@ -9070,8 +9071,12 @@ function brillosAbismo(sx, sy, E, yTop, yBot, t) {
     const ver = I.pasadas.filter(P => !P.presencia || P.alfa > 0.14), nuevas = ver.filter(cuerpoDe), M = nuevas.length ? mascaraSub(I, E) : null;
     if (M) {   // v518: pasa por detrás del submarino. Alrededor de él se pinta en un lienzo pequeño, se le quita su forma y se pega
       const x0 = Math.round(sx(I.sub.x) - M.w / 2), y0 = Math.round(sy(I.sub.y) - M.h / 2), g = M.g;
-      ctx.save(); const F = new Path2D(); F.rect(-20, -20, W + 40, H + 40); F.rect(x0, y0, M.w, M.h); ctx.clip(F, 'evenodd');
-      for (const P of nuevas) brillosPasadaNueva(P, cuerpoDe(P), sx, sy, E, flash); ctx.restore();
+      // v522: alrededor, en cuatro rectángulos rectos (arriba, abajo y a los lados). Con un solo recorte con hueco, la gráfica del
+      // móvil suavizaba el borde y se veía una raya
+      for (const [a, b, c, d] of [[0, 0, W, y0], [0, y0 + M.h, W, H - y0 - M.h], [0, y0, x0, M.h], [x0 + M.w, y0, W - x0 - M.w, M.h]]) {
+        if (c <= 0 || d <= 0) continue; ctx.save(); ctx.beginPath(); ctx.rect(a, b, c, d); ctx.clip();
+        for (const P of nuevas) brillosPasadaNueva(P, cuerpoDe(P), sx, sy, E, flash); ctx.restore();
+      }
       g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, M.zona.width, M.zona.height); g.setTransform(RES_MASCARA, 0, 0, RES_MASCARA, -x0 * RES_MASCARA, -y0 * RES_MASCARA);
       for (const P of nuevas) brillosPasadaNueva(P, cuerpoDe(P), sx, sy, E, flash, g);
       { const e = E / M.E; g.setTransform(RES_MASCARA * (I.sub.derecha ? e : -e), 0, 0, RES_MASCARA * e, M.zona.width / 2, M.zona.height / 2); } g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 1; g.drawImage(M.sub, -M.w / 2, -M.h / 2, M.zona.width / RES_MASCARA, M.zona.height / RES_MASCARA);
@@ -11050,23 +11055,25 @@ function dibujarObjPersefone(sx, sy, E, yTop, yBot) {
    el golpe: blindaje, estrés y un fallo de luces y motor, como el de Perséfone a los 9.700. */
 // v351: su tramo de cuerpo (de lejos, parallax 0,55): se pinta por pasos durante el aviso, sin tirones
 function hornearCuerpoRoce(I, donde = 'roceCuerpo', sem = 9150, L = 260, alto = 32) {   // v503: también el tramo que pasa de lejos
-  if (!I[donde]) { const C = ARTE_ABISMO.crearCuerpo(sem, L, alto); C.L = L; C.H = alto; I[donde] = { C, it: ARTE_ABISMO.hornearEstructura(C, cam.esc * dpr * 0.55) }; }
+  if (!I[donde]) { const C = ARTE_ABISMO.crearCuerpo(sem, L, alto); C.L = L; C.H = alto; C.q = 0.8; C.ql = 1;   // v522: a la resolución a la que se ve (la piel, un pelo menos: queda detrás, algo desenfocada)
+    I[donde] = { C, it: ARTE_ABISMO.hornearEstructura(C, cam.esc * dpr * 0.55) }; }
   const Hc = I[donde]; if (Hc.C.listo) {
     if (donde === 'roceCuerpo' && (Hc.estreno | 0) < 2) { lienzoEscAbismo().getContext('2d').drawImage(Hc.estreno ? Hc.C.luz : Hc.C.piel, 0, 0, 1, 1); Hc.estreno = (Hc.estreno | 0) + 1; }   // v521: la primera vez que se usa una imagen cuesta: una por fotograma y antes de que pase
     return;
   }
   const t0 = performance.now(); if (t0 < (Hc.horno || 0)) return;
-  let fin = false; do fin = Hc.it.next().done; while (!fin && performance.now() - t0 < 2.2);
-  if (fin) { soloDondeHayLuz(Hc.C); fundirPuntasCuerpo(Hc.C);
-    for (const img of [Hc.C.piel, Hc.C.luz]) {   // v503: el resplandor se cortaba en una línea recta por arriba y por abajo; ahora se apaga
+  let fin = !!Hc.remate; if (!fin) do fin = Hc.it.next().done; while (!fin && performance.now() - t0 < 2.2);
+  if (fin) { const r = Hc.remate = (Hc.remate | 0) + 1;   // v522: el remate, un lienzo por fotograma
+    if (r === 2) soloDondeHayLuz(Hc.C); else if (r === 3) fundirPuntasCuerpo(Hc.C);
+    else if (r > 3) { const img = r === 4 ? Hc.C.piel : Hc.C.luz;   // v503: el resplandor se cortaba en una línea recta por arriba y por abajo; ahora se apaga
       const c = img.getContext('2d'), g = c.createLinearGradient(0, 0, 0, img.height); for (let i = 0; i <= 4; i++) { const a = `rgba(0,0,0,${suave01(i / 4)})`; g.addColorStop(i / 4 * 0.06, a); g.addColorStop(1 - i / 4 * 0.06, a); }
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-in'; c.fillStyle = g; c.fillRect(0, 0, img.width, img.height); c.restore(); }
-    Hc.C.listo = true; }
+    if (r >= 5) Hc.C.listo = true; }
   const t1 = performance.now(); Hc.horno = t1 + Math.max(8, (t1 - t0) * 2.5);
 }
 // v515: en el roce la luz dibuja la forma, no la rellena: la piel se queda solo alrededor de las venas (y un resto, casi nada)
 function soloDondeHayLuz(C) {
-  const w = Math.max(2, Math.ceil(C.luz.width / 40)), h = Math.max(2, Math.ceil(C.luz.height / 40)), m = document.createElement('canvas'); m.width = w; m.height = h; const g = m.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(0, 0, w, h); for (let k = 0; k < 3; k++) g.drawImage(C.luz, 0, 0, w, h);
+  const b = C.caja, w = Math.max(2, Math.ceil((b.x1 - b.x0) / 17)), h = Math.max(2, Math.ceil((b.y1 - b.y0) / 17)), m = document.createElement('canvas'); m.width = w; m.height = h; const g = m.getContext('2d'); g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect(0, 0, w, h); for (let k = 0; k < 3; k++) g.drawImage(C.luz, 0, 0, w, h);
   const c = C.piel.getContext('2d'); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'destination-in'; c.imageSmoothingEnabled = true; c.drawImage(m, 0, 0, C.piel.width, C.piel.height); c.restore();
 }
 // Lo dibuja en la capa aditiva, como el de antes: su forma tenue y su luz, detrás de las paredes (recortado al agua)
@@ -31155,6 +31162,7 @@ function precalentarPecios(yTop, yBot, E) {
   if (yBot > 550 && yTop < 1050 && !jefeSuperado('calamar') && adelantarCalamar(E)) return;   // v514: el calamar, un paso por fotograma, 250 m antes de su franja
   if (yBot > 3300 && yTop < 3950 && !jefeSuperado('dormilon') && adelantarDormilon(E)) return;   // v511: el dormilón, un paso por fotograma, 300 m antes de su franja
   if (yBot > 5050 && yTop < 5950 && !jefeSuperado('kraken') && adelantarKraken(E)) return;   // v512: el Kraken, igual, 300 m antes
+  if (yBot > 10950 && !imgsMat.has('escama')) { imgMat('escama'); return; }   // v522
   if (yBot > 8500 && MASCARA_SUB.k !== claveMascara(inm)) { mascaraSub(inm, E); return; }   // v521: la forma del submarino, antes del roce y del Guardián
   if (yBot > 4500 && yTop < RASTRO.hasta && adelantarRastro()) return;   // v501: el rastro de Orfeo, una marca por fotograma y mucho antes de llegar
   if (yBot > 5000 && yTop < RASTRO.hasta && Fosa._kaoSem !== G.semilla) { moduloKaori(); return; }   // v504
